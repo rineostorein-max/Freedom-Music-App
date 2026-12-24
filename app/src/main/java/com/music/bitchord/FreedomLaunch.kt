@@ -63,15 +63,31 @@ internal fun FreedomLaunch(show: Boolean, content: @Composable () -> Unit) {
                     } while (event.changes.any { it.pressed })
                 }
             }, contentAlignment = Alignment.Center) {
-                androidx.compose.ui.viewinterop.AndroidView(
-                    factory = { context ->
-                        android.widget.ImageView(context).apply {
-                            setImageResource(R.drawable.freedom_lockup)
-                            contentDescription = context.getString(R.string.app_name)
+                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(),
+                    contentAlignment = Alignment.Center) {
+                    val logoSize = minOf(104.dp, maxHeight * 0.32f)
+                    val gap = minOf(160.dp, maxHeight * 0.22f)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(bottom = 40.dp)) {
+                        // The vector includes the transparent Android splash safe area.
+                        Box(Modifier.size(logoSize), contentAlignment = Alignment.Center) {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(R.drawable.freedom_lockup),
+                                contentDescription = null,
+                                modifier = Modifier.requiredSize(logoSize * (288f / 103.04f)),
+                            )
                         }
-                    },
-                    modifier = Modifier.size(288.dp),
-                )
+                        Spacer(Modifier.height(gap))
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(R.drawable.freedom_wordmark),
+                            contentDescription = stringResource(R.string.app_name),
+                            modifier = Modifier.size(130.dp, 18.dp),
+                        )
+                    }
+                    Text("Please wait", color = Color.White.copy(alpha = 0.68f),
+                        fontSize = 14.sp, letterSpacing = 0.6.sp,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp))
+                }
             }
         }
     }

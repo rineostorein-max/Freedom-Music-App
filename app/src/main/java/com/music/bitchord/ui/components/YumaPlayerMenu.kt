@@ -77,7 +77,17 @@ internal fun YumaPlayerSheet(song: Song?, haze: HazeState, dismiss: () -> Unit, 
                 }.clickable { close() }, contentAlignment = Alignment.Center) {
                     Spacer(Modifier.size(42.dp, 4.dp).background(Color.White.copy(alpha = 0.42f), RoundedCornerShape(4.dp)))
                 }
-                key(item.videoId) { body(item) }
+                // The player glass stays dark even when the surrounding app is light.
+                MaterialTheme(colorScheme = darkColorScheme(
+                    background = Color(0xFF202023), surface = Color(0xFF202023),
+                    onBackground = Color.White, onSurface = Color.White,
+                    primary = Color.White, onPrimary = Color.Black,
+                )) {
+                    CompositionLocalProvider(LocalContentColor provides Color.White,
+                        LocalPlayerGlassMenu provides true) {
+                        key(item.videoId) { body(item) }
+                    }
+                }
             }
         }
     }

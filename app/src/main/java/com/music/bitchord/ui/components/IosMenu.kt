@@ -128,9 +128,12 @@ private val LightMenu = IosMenuColors(
     pressed = Color.Black.copy(alpha = 0.07f),
 )
 
+internal val LocalPlayerGlassMenu = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** The panel colours for the theme in force. */
 @Composable
 fun iosMenuColors(): IosMenuColors {
+    if (LocalPlayerGlassMenu.current) return PlainDarkMenu
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     return when {
         MaterialTheme.colorScheme.background.luminance() >= 0.5f -> LightMenu
