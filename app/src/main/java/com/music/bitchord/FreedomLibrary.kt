@@ -61,7 +61,7 @@ import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val ice = Color(0xFFAEC9FF)
+private val ice = Color(0xFFF5F5F5)
 
 @Composable
 internal fun rememberFreedomNetwork(): Boolean {
@@ -168,12 +168,12 @@ private class DiscoveryCache {
 
 @Composable
 internal fun rememberFreedomFeed(
-    feed: UiState<List<HomeShelf>>, chips: List<HomeChip>, current: String?,
+    feed: UiState<List<HomeShelf>>, chips: List<HomeChip>,
     pending: Boolean, refreshing: Boolean, active: Boolean, hideVideos: Boolean
 ): FreedomFeed {
     var shown by remember { mutableStateOf(FreedomFeed(UiState.Loading)) }
     val cache = remember { DiscoveryCache() }
-    LaunchedEffect(feed, chips, current, pending, refreshing, active, hideVideos) {
+    LaunchedEffect(feed, chips, pending, refreshing, active, hideVideos) {
         if (!active) return@LaunchedEffect
         if (refreshing) {
             cache.clear()
@@ -193,9 +193,9 @@ internal fun rememberFreedomFeed(
                 val taste = ListeningStats.discoverySummary()
                 if (taste.songs.isEmpty()) emptyList() else {
                     val related = cache.related(taste).filterNot { hideVideos && it.isVideo }
-                        .filter { it.videoId.isNotBlank() && it.videoId != current }
+                        .filter { it.videoId.isNotBlank() }
                         .map { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null, it.isVideo) }
-                    rankHome(feed.data, taste, current, related)
+                    rankHome(feed.data, taste, related)
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
@@ -209,7 +209,7 @@ internal fun rememberFreedomFeed(
 }
 
 private fun rankHome(shelves: List<HomeShelf>, taste: com.music.bitchord.data.stats.ReplaySummary,
-                     current: String?, related: List<ShelfItem>): List<ShelfItem> {
+                     related: List<ShelfItem>): List<ShelfItem> {
             val positions = related.mapIndexed { index, item -> item.videoId to index }.toMap()
             val played = taste.songs.associate { it.song.videoId to
                 (it.plays * 3.0 + (it.ms / 60000.0).coerceAtMost(it.plays * 5.0)) }
@@ -244,7 +244,7 @@ private fun rankHome(shelves: List<HomeShelf>, taste: com.music.bitchord.data.st
                 val overlap = shelf.items.sumOf { it.videoId?.let { id -> played[id] } ?: 0.0 }
                 shelf.items.mapNotNull { item ->
                     val id = item.videoId ?: return@mapNotNull null
-                    if (id.isBlank() || id == current) return@mapNotNull null
+                    if (id.isBlank()) return@mapNotNull null
                     val artistName = item.subtitle.substringBefore('•').trim()
                     val label = categoryText(caption + " " + item.title + " " + item.subtitle + " " + tags(artistName))
                     val genre = genres.indexOfFirst { label.contains(it) }
@@ -384,31 +384,34 @@ private fun PlaylistEditor(row: LibraryRow?, initial: String?, cancel: () -> Uni
         }
         return
     }
-    AlertDialog(onDismissRequest = cancel, title = { Text("Edit Playlist") },
-        text = {
-            Column {
-                OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
-                    label = { Text("Playlist name") })
-                if (row != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp)) {
-                        LibraryArt(image ?: row.first)
-                        TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Change thumbnail") }
-                    }
-                    if (image != null) TextButton(onClick = { image = null }) { Text("Use first song") }
-                }
+    PlaylistGlassCard("Edit Playlist", cancel) {
+        OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            shape = RoundedCornerShape(16.dp),
+            textStyle = LocalTextStyle.current.copy(color = Color.White),
+            label = { Text("Playlist name", color = Color.White.copy(alpha = 0.8f)) })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LibraryArt(image ?: row.first)
+            TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Change thumbnail", color = Color.White) }
+        }
+        if (image != null) TextButton(onClick = { image = null }) { Text("Use first song", color = Color.White) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = cancel) { Text("Cancel", color = Color.White) }
+            TextButton(enabled = name.isNotBlank(), onClick = { save(name.trim(), image) }) {
+                Text("Save", color = Color.White.copy(alpha = if (name.isBlank()) 0.38f else 1f))
             }
-        }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { save(name.trim(), image) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = cancel) { Text("Cancel") } })
+        }
+    }
 }
 
 @Composable
 internal fun Modifier.libraryGlass(radius: Int, bright: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius.dp)
     val surface = if (bright && LocalLiquidGlassEnabled.current && isGlassSupported())
-        liquidGlass(shape, surfaceTint = Color(0x44182131)) else this
+        liquidGlass(shape, surfaceTint = Color(0x44181818)) else this
     return surface.clip(shape).background(Brush.linearGradient(listOf(
         Color.White.copy(alpha = if (bright) 0.20f else 0.10f),
-        Color(0xFFB4CDFF).copy(alpha = if (bright) 0.09f else 0.04f),
+        Color(0xFFFFFFFF).copy(alpha = if (bright) 0.09f else 0.04f),
         Color.White.copy(alpha = 0.025f))))
         .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = if (bright) 0.46f else 0.18f),
             Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.22f))), shape)
@@ -416,14 +419,14 @@ internal fun Modifier.libraryGlass(radius: Int, bright: Boolean = false): Modifi
 
 @Composable
 private fun LibraryArt(url: String?) {
-    Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF353F54)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF282828)), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.QueueMusic, null, tint = ice, modifier = Modifier.size(30.dp))
         if (!url.isNullOrEmpty()) AsyncImage(url, null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
 
 private fun libraryWash() = Brush.linearGradient(listOf(
-    Color(0xFF28334C), Color(0xFF121929), Color(0xFF080A10), Color.Black))
+    Color(0xFF101010), Color.Black, Color.Black, Color.Black))
 
 @Composable
 private fun Modifier.enterLibraryGlass(): Modifier {
@@ -437,12 +440,12 @@ private fun Modifier.enterLibraryGlass(): Modifier {
 private fun RowScope.LibraryButton(icon: ImageVector, title: String, action: () -> Unit) {
     val shape = RoundedCornerShape(percent = 50)
     val surface = if (LocalLiquidGlassEnabled.current && isGlassSupported())
-        Modifier.freedomLens(shape)
+        Modifier.freedomLens(shape, neutral = true)
     else Modifier.libraryGlass(32)
     Row(Modifier.weight(1f).heightIn(min = 56.dp).then(surface).clip(shape).clickable(onClick = action)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center) {
-        Icon(icon, null, tint = Color(0xFFEBF0FA), modifier = Modifier.size(20.dp))
+        Icon(icon, null, tint = Color(0xFFF5F5F5), modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(7.dp))
         Text(title, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2)
     }
@@ -500,9 +503,16 @@ internal fun FreedomLibrary(state: LazyListState, padding: PaddingValues, open: 
                                 fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Box {
                                 IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "Playlist menu", tint = Color.White) }
-                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    DropdownMenuItem(text = { Text("Edit Playlist") }, onClick = { expanded = false; editor = row.id })
-                                    DropdownMenuItem(text = { Text("Delete Playlist", color = Color(0xFFFF687B)) }, onClick = { expanded = false; remove = row })
+                                if (expanded) PlaylistGlassCard(row.title, { expanded = false }) {
+                                    TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                        expanded = false
+                                        editor = row.id
+                                    }) { Text("Edit Playlist", color = Color.White) }
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                                    TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                                        expanded = false
+                                        remove = row
+                                    }) { Text("Delete Playlist", color = Color(0xFFFF687B)) }
                                 }
                             }
                         }
@@ -528,21 +538,25 @@ internal fun FreedomLibrary(state: LazyListState, padding: PaddingValues, open: 
         }
     }
     remove?.let { row ->
-        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Delete Playlist") },
-            text = { Text("Delete “" + row.title + "”?") },
-            confirmButton = { TextButton(onClick = {
-                if (OfflinePlaylists.isOfflinePlaylist(row.id)) OfflinePlaylists.delete(row.id)
-                else LocalPlaylistStore.deletePlaylist(row.id)
-                art.edit().remove(row.id).apply()
-                remove = null
-            }) { Text("Delete") } }, dismissButton = { TextButton(onClick = { remove = null }) { Text("Cancel") } })
+        PlaylistGlassCard("Delete Playlist", { remove = null }) {
+            Text("Delete “" + row.title + "”?", color = Color.White, modifier = Modifier.padding(vertical = 12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { remove = null }) { Text("Cancel", color = Color.White) }
+                TextButton(onClick = {
+                    if (OfflinePlaylists.isOfflinePlaylist(row.id)) OfflinePlaylists.delete(row.id)
+                    else LocalPlaylistStore.deletePlaylist(row.id)
+                    art.edit().remove(row.id).apply()
+                    remove = null
+                }) { Text("Delete", color = Color(0xFFFF687B)) }
+            }
+        }
     }
 }
 
 @Composable
 private fun LibraryHeader(title: String, back: (() -> Unit)? = null, inset: Boolean = true) {
     val shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
-    val tint = MaterialTheme.colorScheme.surface
+    val tint = Color.Black
     val surface = if (LocalLiquidGlassEnabled.current && isGlassSupported())
         Modifier.liquidGlass(shape, surfaceTint = tint.copy(alpha = 0.52f))
     else Modifier.background(tint, shape)

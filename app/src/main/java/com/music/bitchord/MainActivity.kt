@@ -752,6 +752,7 @@ private fun BitChordApp(
      * never *the* thing on screen: it is always beside whatever is, so the
      * question has to be answered by whoever opened the menu.
      */
+    var menuFromHome by remember { mutableStateOf(false) }
     var menuFromPlayer by remember { mutableStateOf(false) }
     /** Whether the track menu was opened from a row in the player's queue. */
     var menuFromQueue by remember { mutableStateOf(false) }
@@ -789,6 +790,7 @@ private fun BitChordApp(
     val pageBackdrop = rememberSnapshotBackdrop()
     /** Holding a row anywhere but the player — the menu without the player's rows. */
     val openSongMenu: (Song) -> Unit = { song ->
+        menuFromHome = false
         menuFromPlayer = false
         menuFromQueue = false
         songMenuOrigin = LongPressOrigin.consume()
@@ -1334,7 +1336,7 @@ private fun BitChordApp(
     }
     val homeRefreshing = MainViewModel.Feed.HOME in refreshing
     val homePage = rememberFreedomFeed(
-        visibleHomeState, homeChips, player.song?.videoId,
+        visibleHomeState, homeChips,
         pending = pendingShelves > 0 || homeRecentlyPlayedLoading,
         hideVideos = hideHomeVideos,
         refreshing = homeRefreshing && selectedHomeChip == null,
@@ -3535,7 +3537,10 @@ private fun BitChordApp(
                                             )
                                         }
                                     },
-                                    onItemLongPress = onShelfLongPress,
+                                    onItemLongPress = { item ->
+                                        onShelfLongPress(item)
+                                        menuFromHome = true
+                                    },
                                     onRetry = {
                                         selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
                                     },
@@ -4498,7 +4503,7 @@ private fun BitChordApp(
                 likeStatus = likeStatusOf(song),
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
-                onStartRadio = { startRadio(song); songActions = null },
+                onStartRadio = if (menuFromHome && !menuFromPlayer) null else ({ startRadio(song); songActions = null }),
                 // Stays open: the row it replaces itself with is the
                 // progress, and closing the sheet would hide the only
                 // answer to "did that work?".

@@ -1,6 +1,6 @@
 # Freedom Music
 
-**Android · v1.0.15**  
+**Android · v1.0.16**  
 Freedom Music development and design by Abdul Samad.
 
 Browse the source for the Android app, including its Liquid Glass interface, Home and Search, music and video playback, playlists and synchronized lyrics.
@@ -33,4 +33,4 @@ The project retains the internal package names used in v1.0.15. Online features 
 
 ## License and credits
 
-Freedom Music is based on [BitChord](https://github.com/kushagrasinghx/BitChord). This edition preserves the [v1.0.15 source snapshot](https://github.com/rineostorein-max/BitChord/tree/9da9eb84e869d3ecebf4e4fa51271c9d720b379f) with separate repository documentation and automation. See [GPL v3](LICENSE) and [credits](CREDITS.md).
+Freedom Music is based on [BitChord](https://github.com/kushagrasinghx/BitChord). This edition updates the [v1.0.15 source snapshot](https://github.com/rineostorein-max/BitChord/tree/9da9eb84e869d3ecebf4e4fa51271c9d720b379f) with separate repository documentation and automation. See [GPL v3](LICENSE) and [credits](CREDITS.md).
