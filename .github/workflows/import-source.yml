@@ -1,0 +1,56 @@
+name: Import Freedom Music source
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-source.yml']
+permissions:
+  contents: write
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy and verify the pinned source without building
+        run: |
+          set -euo pipefail
+          src=9da9eb84e869d3ecebf4e4fa51271c9d720b379f
+          git fetch --no-tags --depth=1 https://github.com/rineostorein-max/BitChord.git "$src"
+          git ls-tree --name-only "$src"
+          git show "$src:build.gradle.kts" | grep -F 'extra["bitchordVersionName"] = "1.0.15"'
+          git read-tree "$src"
+          git rm --cached -q -rf --ignore-unmatch .github
+          git restore --staged --source=HEAD -- .github
+          if git ls-files | grep -Ei '(^|/)(local.properties|key.properties|keystore.properties|\.env|id_rsa|credentials.json|[^/]+\.(jks|keystore|p12|apk|aab))$'; then exit 1; fi
+          if git grep -Il --cached -E 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}' -- .; then exit 1; fi
+          git show "$src:README.md" | grep -iE 'credit to|thanks to' > CREDITS.md
+          cat > README.md <<'EOF'
+          # Freedom Music
+
+          **Android · v1.0.15**  
+          Freedom Music development and design by Abdul Samad.
+
+          Browse the source for the Android app, including its Liquid Glass interface, Home and Search, music and video playback, playlists and synchronized lyrics.
+
+          ## Source guide
+
+          | Directory | Contents |
+          | --- | --- |
+          | [app/src/main](app/src/main) | Android application, screens, playback, service integrations and resources |
+          | [shared](shared) | Shared application code |
+          | [sharedUi](sharedUi) | Shared interface components |
+          | [gradle](gradle) | Gradle wrapper and project configuration |
+
+          The project retains the internal package names used in v1.0.15. Online features depend on external services. This repository contains the app-side integration code.
+
+          ## License and credits
+
+          Freedom Music is based on [BitChord](https://github.com/kushagrasinghx/BitChord). This edition preserves the [v1.0.15 source snapshot](https://github.com/rineostorein-max/BitChord/tree/9da9eb84e869d3ecebf4e4fa51271c9d720b379f) with separate repository documentation and automation. See [GPL v3](LICENSE) and [credits](CREDITS.md).
+          EOF
+          git add -f README.md CREDITS.md
+          git diff --cached --exit-code "$src" -- . ':(exclude).github' ':(exclude)README.md' ':(exclude)CREDITS.md'
+          git ls-files | wc -l
+          git ls-files | grep -E '(MainViewModel|YtMusicRepository|YumaPlayerMenu)\.kt$' || true
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -q -m 'Import verified Freedom Music v1.0.15 source and project guide'
+          git push origin HEAD:main
