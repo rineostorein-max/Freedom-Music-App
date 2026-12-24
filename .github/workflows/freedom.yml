@@ -1,0 +1,12 @@
+name: Inspect Android source
+on: push
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git ls-files app/src/main sharedUi/src | grep -Ei '(library|lyrics.*share|share.*lyric|playlist.*menu|song.*menu|track.*menu|freedom|friday).*kt$'
+          git grep -inE 'start_radio|start audio|Start Radio|Edit playlist|edit_playlist|[Ww]atermark' -- 'app/src/main/*.kt' 'sharedUi/src/*.kt' | cut -c1-180 | head -90
