@@ -1,12 +1,58 @@
-name: Inspect Android source
-on: push
+name: Freedom Music Android
+on:
+  push:
+    branches: [prepare-v1.0.16]
 permissions:
   contents: read
 jobs:
-  inspect:
+  android:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          git ls-files app/src/main sharedUi/src | grep -Ei '(library|lyrics.*share|share.*lyric|playlist.*menu|song.*menu|track.*menu|freedom|friday).*kt$'
-          git grep -inE 'start_radio|start audio|Start Radio|Edit playlist|edit_playlist|[Ww]atermark' -- 'app/src/main/*.kt' 'sharedUi/src/*.kt' | cut -c1-180 | head -90
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble and verify Freedom Music 1.0.16
+        run: |
+          set -eo pipefail
+          bash gradlew :app:assembleProdDebug --max-workers=3 --continue
+          find app/build/outputs/apk -name '*.apk'
+          cp "$(find app/build/outputs/apk -iname '*arm64*.apk' | head -1)" Freedom-Music-v1.0.16.apk
+          sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs Freedom-Music-v1.0.16.apk
+          "$sdk/aapt" dump badging Freedom-Music-v1.0.16.apk | grep -E '^package:|^application-label:|^native-code:'
+          "$sdk/aapt" dump badging Freedom-Music-v1.0.16.apk | grep -E "^package: name='in.freedom.music.bitchord' versionCode='63' versionName='1.0.16'"
+          sha256sum Freedom-Music-v1.0.16.apk
+          curl -fsSL --retry 2 https://github.com/rineostorein-max/Freedom-Music-App/releases/download/v1.0.15-debug/Freedom-Music-v1.0.15.apk -o "$RUNNER_TEMP/previous.apk"
+          for file in "$RUNNER_TEMP/previous.apk" Freedom-Music-v1.0.16.apk; do
+            "$sdk/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest'
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Freedom-Music-v1
+          path: Freedom-Music-v1.0.16.apk
+          if-no-files-found: error
+  publish:
+    needs: android
+    if: github.ref == 'refs/heads/prepare-v1.0.16' && github.repository == 'rineostorein-max/Freedom-Music-App'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Freedom-Music-v1
+      - name: Fast-forward main and publish the verified Android preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = '681c1e1c4eb1eccc855f20b64d16ffe66767bc91'
+          gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --silent
+          gh release create v1.0.16-debug Freedom-Music-v1.0.16.apk --target "$GITHUB_SHA" --prerelease --title "Freedom Music v1.0.16 (Android debug preview)" --notes "ARM64 test build. Home keeps the playing song visible and hides Start Radio in its track menu. Shared lyrics use a text-only Freedom Music watermark. Library uses black glass with matching playlist dialogs. Debug certificates may differ between builds. Back up local data before any uninstall."

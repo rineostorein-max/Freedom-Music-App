@@ -17,11 +17,8 @@ import com.music.bitchord.data.lyrics.GrowingWord
 import com.music.bitchord.data.lyrics.LyricLine
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.core.content.res.ResourcesCompat
-import com.music.bitchord.R
 import com.music.bitchord.ui.replay.Fonts
 import com.music.bitchord.ui.replay.drawArtwork
-import com.music.bitchord.ui.replay.drawLogo
 import com.music.bitchord.ui.replay.ellipsised
 import com.music.bitchord.ui.replay.loadBitmap
 import kotlin.math.roundToInt
@@ -67,7 +64,7 @@ internal suspend fun renderLyricsShareCard(
     card: LyricsShareRequest,
     /** The 1080×1920 story layout instead: see [layoutStory]. */
     story: Boolean = false,
-    /** The BitChord mark at the top right; without it the passage moves up into its room. */
+    /** Optional text-only Freedom Music watermark. */
     showLogo: Boolean = true,
     /** No backdrop: the card alone, to lay over a video of one. */
     transparent: Boolean = false,
@@ -156,12 +153,6 @@ private fun layoutCard(
             textAlign = Paint.Align.RIGHT
         }
         canvas.drawText(BRAND, CARD_W - CARD_MARGIN, HEADER_BASELINE, brand)
-        drawLogo(
-            canvas,
-            context,
-            CARD_W - CARD_MARGIN - brand.measureText(BRAND) - LOGO_GAP,
-            HEADER_BASELINE,
-        )
     }
 
     // ── Footer ──────────────────────────────────────────────────────────────
@@ -253,20 +244,7 @@ private fun layoutStory(
     if (showLogo) {
         baseline += lineH
         val brand = type.body(30f, 0x99FFFFFF.toInt(), bold = true)
-        val mark = runCatching { ResourcesCompat.getDrawable(context.resources, R.drawable.ic_logo, null) }.getOrNull()
-        var brandX = textX
-        if (mark != null) {
-            val markH = 22f
-            val markW = markH * mark.intrinsicWidth / mark.intrinsicHeight.coerceAtLeast(1)
-            mark.setTint(0x99FFFFFF.toInt())
-            mark.setBounds(
-                brandX.toInt(), (baseline - markH).toInt(),
-                (brandX + markW).toInt(), baseline.toInt(),
-            )
-            mark.draw(canvas)
-            brandX += markW + 8f
-        }
-        canvas.drawText(BRAND, brandX, baseline, brand)
+        canvas.drawText(BRAND, textX, baseline, brand)
     }
     return CardLayout(bitmap.width, bitmap.height, bitmap, place(plan, x, top + STORY_PAD))
 }
@@ -1044,8 +1022,7 @@ private const val MAX_CARD_H = 1920f
 private const val CARD_MARGIN = 72f
 private const val CARD_CONTENT_W = CARD_W - CARD_MARGIN * 2
 
-private const val LOGO_GAP = 20f
-private const val BRAND = "BitChord"
+private const val BRAND = "Freedom Music"
 
 /** Baseline of the mark at the top right, and just under it where the gap starts. */
 private const val HEADER_BASELINE = 132f
