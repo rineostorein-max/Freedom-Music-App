@@ -53,6 +53,11 @@ import com.music.bitchord.data.model.*
 import com.music.bitchord.data.spotify.LocalPlaylist
 import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.stats.RecentPlays
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import com.music.bitchord.data.YtMusicRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -589,16 +594,27 @@ internal fun FreedomTracks(section: String, padding: PaddingValues, back: (() ->
     val saved by Downloads.saved.collectAsState()
     val lists by LocalPlaylistStore.playlists.collectAsState()
     val device by OfflinePlaylists.playlists.collectAsState()
-    val songs by produceState<List<Song>?>(null, section, saved, lists, device) {
-        val downloads = runCatching { Downloads.getDownloadedSongs(context) }.getOrDefault(emptyList())
-        val lookup = downloads.associateBy { it.videoId }
-        value = when (section) {
-            "Offline songs" -> downloads
-            "Recently played" -> ListeningStats.recentLibraryTracks().map { lookup[it.videoId] ?: it }
+    val history = section == "Recently played"
+    val recent = if (history) RecentPlays.entries.collectAsState().value else null
+    val downloads by produceState<List<Song>?>(null, saved) {
+        value = runCatching { Downloads.getDownloadedSongs(context) }.getOrDefault(emptyList())
+    }
+    val songs = remember(section, downloads, recent, lists, device) {
+        val offline = downloads ?: return@remember null
+        val lookup = offline.associateBy { it.videoId }
+        when (section) {
+            "Offline songs" -> offline
+            "Recently played" -> recent?.map { lookup[it.id] ?: it.song() }
             else -> (lists.find { it.id == LocalPlaylistStore.LIKES }?.songs.orEmpty() +
                 device.find { it.isLiked }?.songs.orEmpty()).distinctBy { it.videoId }.map { lookup[it.videoId] ?: it }
         }
     }
+    val zone = ZoneId.systemDefault()
+    val times = remember(recent, zone) {
+        recent.orEmpty().map { Instant.ofEpochMilli(it.at).atZone(zone) }
+    }
+    val dateFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    val timeFormat = remember { android.text.format.DateFormat.getTimeFormat(context) }
     val tracks = songs.orEmpty()
     var removal by remember(section) { mutableStateOf<Song?>(null) }
     val scope = rememberCoroutineScope()
@@ -634,10 +650,28 @@ internal fun FreedomTracks(section: String, padding: PaddingValues, back: (() ->
         item {
             if (back == null) Text(section, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = ice,
                 modifier = Modifier.padding(14.dp))
+            if (history && tracks.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { RecentPlays.clear() }) {
+                        Text("Clear All", fontWeight = FontWeight.SemiBold,
+                            color = if (libraryLight) Color(0xFFB00020) else Color(0xFFFF687B))
+                    }
+                }
+            }
             if (songs == null) CircularProgressIndicator(Modifier.padding(20.dp))
             else if (tracks.isEmpty()) Text("No songs yet", color = ice.copy(alpha = 0.72f), modifier = Modifier.padding(20.dp))
         }
         itemsIndexed(tracks) { i, song ->
+            if (history) {
+                val time = times[i]
+                if (i == 0 || times[i - 1].toLocalDate() != time.toLocalDate()) {
+                    Text(dateFormat.format(time), color = ice, fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp, modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 4.dp))
+                }
+                Text(timeFormat.format(java.util.Date.from(time.toInstant())),
+                    color = ice.copy(alpha = 0.76f), fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 18.dp, top = 6.dp, bottom = 2.dp))
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).libraryGlass(16)
                 .clickable { play(tracks, i) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 LibraryArt(song.thumbnailUrl)

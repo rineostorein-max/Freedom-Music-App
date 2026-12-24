@@ -4808,8 +4808,18 @@ class PlaybackService : MediaLibraryService() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    private var recentPlayId: String? = null
+
     private fun registerCurrentPlay() {
-        player?.currentMediaItem?.mediaId?.let(PlaybackTracker::onPlaying)
+        val item = player?.currentMediaItem ?: return
+        PlaybackTracker.onPlaying(item.mediaId)
+        // Buffering and pause/resume do not begin another play.
+        if (recentPlayId != item.mediaId) {
+            item.toSong().let {
+                recentPlayId = item.mediaId
+                com.music.bitchord.data.stats.RecentPlays.add(it)
+            }
+        }
     }
 
     /**
@@ -4967,6 +4977,7 @@ class PlaybackService : MediaLibraryService() {
         // currentPosition already belongs to the new item by now, so
         // the outgoing track is closed out on the last sampled value.
         PlaybackTracker.onTrackChanged(lastPositionSeconds)
+        recentPlayId = null
         lastPositionSeconds = 0
 
         // Scrobbling: stop old song, start new song

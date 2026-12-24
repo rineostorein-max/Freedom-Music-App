@@ -113,6 +113,7 @@ object ListeningStats {
         directory = File(context.filesDir, DIRECTORY)
         // Other devices' months, added in by [summary]; see PeerListening.
         PeerListening.init(context)
+        RecentPlays.init(context)
         // Opening a month means reading and parsing it, and the first thing to
         // ask for one is the playback sampler — on the main thread, a few
         // seconds into the first track. Done here instead, it has happened long
@@ -327,13 +328,13 @@ object ListeningStats {
      * agrees with what has just been playing.
      */
     // Read existing local timestamps without recording new plays or requesting account history.
-    suspend fun recentLibraryTracks(): List<Song> = withContext(Dispatchers.IO) {
-        if (!ready) return@withContext emptyList<Song>()
+    internal suspend fun legacyRecentPlays(): List<RecentPlay> = withContext(Dispatchers.IO) {
+        if (!ready) return@withContext emptyList<RecentPlay>()
         flushAndAwait()
         months().asReversed().asSequence().flatMap { month ->
             read(month.toString())?.tracks.orEmpty().sortedByDescending { it.last }.asSequence()
         }.filter { it.last > 0L }.distinctBy { it.id }.take(150).map {
-            Song(it.id, it.title, it.artist, it.art, artistId = it.artistId, albumId = it.albumId, albumName = it.album)
+            RecentPlay(it.last, it.id, it.title, it.artist, it.art, it.artistId, it.albumId, it.album)
         }.toList()
     }
 

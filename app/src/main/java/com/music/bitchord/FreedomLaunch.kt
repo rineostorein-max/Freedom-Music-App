@@ -54,7 +54,7 @@ internal fun FreedomLaunch(show: Boolean, content: @Composable () -> Unit) {
         if (!AppSettings.onboardingComplete.value) AppSettings.setOnboardingComplete()
         if (show) {
             // Bound first-draw latency even when offline or launched from a deep link.
-            kotlinx.coroutines.withTimeoutOrNull(3500L) { loaded.await() }
+            kotlinx.coroutines.withTimeoutOrNull(1200L) { loaded.await() }
             waiting = false
         }
     }
