@@ -238,7 +238,7 @@ internal fun QueueSwipeRow(
                     onDragEnd = { release(cancelled = false) },
                     onDragCancel = { release(cancelled = true) },
                     onHorizontalDrag = { _, amount ->
-                        offset = (offset + amount).coerceIn(-width, width)
+                        offset = if (ltr) (offset + amount).coerceIn(-width, 0f) else (offset + amount).coerceIn(0f, width)
                         val eligible = currentCanCommit(gestureTrack, actionAt(offset))
                         val pastThreshold = width > 0f && abs(offset) >= width * 0.45f && eligible
                         if (pastThreshold && !armed) {

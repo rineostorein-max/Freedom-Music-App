@@ -160,6 +160,16 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     override fun MusicVideo(videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier) =
         AndroidMusicVideo(videoId, fit, onRenderedChanged, modifier)
 
+    override fun skipVideo(deltaMs: Long) = MusicVideoEngine.skipVideo(deltaMs)
+
+    override fun holdVideoSpeed(): () -> Unit {
+        // The service observes this flow. Do not write a temporary speed to preferences.
+        val speed = com.music.bitchord.data.settings.AppSettings.playbackSpeed
+        val previous = speed.value
+        speed.value = 2f
+        return { speed.compareAndSet(2f, previous) }
+    }
+
     override fun showsMusicVideoPicture(videoId: String): Boolean = MusicOnlyPlayback.showsPicture(videoId)
 
     override val musicVideoAspect: StateFlow<Float> get() = MusicVideoEngine.aspect

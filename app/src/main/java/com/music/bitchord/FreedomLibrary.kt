@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -61,7 +62,12 @@ import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val ice = Color(0xFFF5F5F5)
+private val libraryLight: Boolean
+    @Composable get() = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+private val ice: Color
+    @Composable get() = if (libraryLight) Color.Black else Color.White
+private val libraryBase: Color
+    @Composable get() = if (libraryLight) Color.White else Color.Black
 
 @Composable
 internal fun rememberFreedomNetwork(): Boolean {
@@ -285,7 +291,8 @@ private fun userLists(includeFiles: Boolean = true): List<LibraryRow> {
     }
 }
 
-private val playlistBlue = Color(0xFF87BBFF)
+private val playlistBlue: Color
+    @Composable get() = if (libraryLight) Color(0xFF084EA5) else Color(0xFF87BBFF)
 
 @Composable
 private fun PlaylistGlassCard(title: String, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
@@ -295,10 +302,10 @@ private fun PlaylistGlassCard(title: String, close: () -> Unit, body: @Composabl
         val shape = RoundedCornerShape(30.dp)
         Box(Modifier.fillMaxWidth().clip(shape)) {
             Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(libraryWash()))
-            CompositionLocalProvider(LocalAppBackdrop provides backdrop, LocalContentColor provides Color.White) {
+            CompositionLocalProvider(LocalAppBackdrop provides backdrop, LocalContentColor provides ice) {
                 Column(Modifier.fillMaxWidth().libraryGlass(30, bright = true)
                     .padding(horizontal = 20.dp, vertical = 16.dp)) {
-                    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                    Text(title, color = ice, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp))
                     body()
                 }
@@ -338,15 +345,15 @@ internal fun FreedomPlaylistPicker(song: Song, close: () -> Unit) {
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 400.dp)) {
             if (lists.isEmpty()) item {
-                Text("No playlists yet", color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(14.dp))
+                Text("No playlists yet", color = ice.copy(alpha = 0.7f), modifier = Modifier.padding(14.dp))
             }
             items(lists, key = { it.id }) { list ->
                 val outline = RoundedCornerShape(16.dp)
-                Text(list.title, color = Color.White, fontWeight = FontWeight.Medium,
+                Text(list.title, color = ice, fontWeight = FontWeight.Medium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                        .clip(outline).background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.38f), outline)
+                        .clip(outline).background(ice.copy(alpha = 0.08f))
+                        .border(1.dp, ice.copy(alpha = 0.38f), outline)
                         .clickable {
                             if (OfflinePlaylists.isOfflinePlaylist(list.id))
                                 OfflinePlaylists.add(listOf(list.id.removePrefix(OfflinePlaylists.PREFIX)), listOf(song))
@@ -355,7 +362,7 @@ internal fun FreedomPlaylistPicker(song: Song, close: () -> Unit) {
                         }.padding(horizontal = 16.dp, vertical = 15.dp))
             }
         }
-        TextButton(onClick = close, modifier = Modifier.align(Alignment.End)) { Text("Cancel", color = Color.White) }
+        TextButton(onClick = close, modifier = Modifier.align(Alignment.End)) { Text("Cancel", color = ice) }
     }
 }
 
@@ -375,10 +382,10 @@ private fun PlaylistEditor(row: LibraryRow?, initial: String?, cancel: () -> Uni
             OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 shape = RoundedCornerShape(16.dp),
-                textStyle = LocalTextStyle.current.copy(color = Color.White),
-                label = { Text("Playlist name", color = Color.White.copy(alpha = 0.8f)) })
+                textStyle = LocalTextStyle.current.copy(color = ice),
+                label = { Text("Playlist name", color = ice.copy(alpha = 0.8f)) })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = cancel) { Text("Cancel", color = Color.White) }
+                TextButton(onClick = cancel) { Text("Cancel", color = ice) }
                 CreateAction(name.isNotBlank()) { save(name.trim(), null) }
             }
         }
@@ -388,17 +395,17 @@ private fun PlaylistEditor(row: LibraryRow?, initial: String?, cancel: () -> Uni
         OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             shape = RoundedCornerShape(16.dp),
-            textStyle = LocalTextStyle.current.copy(color = Color.White),
-            label = { Text("Playlist name", color = Color.White.copy(alpha = 0.8f)) })
+            textStyle = LocalTextStyle.current.copy(color = ice),
+            label = { Text("Playlist name", color = ice.copy(alpha = 0.8f)) })
         Row(verticalAlignment = Alignment.CenterVertically) {
             LibraryArt(image ?: row.first)
-            TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Change thumbnail", color = Color.White) }
+            TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Change thumbnail", color = ice) }
         }
-        if (image != null) TextButton(onClick = { image = null }) { Text("Use first song", color = Color.White) }
+        if (image != null) TextButton(onClick = { image = null }) { Text("Use first song", color = ice) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = cancel) { Text("Cancel", color = Color.White) }
+            TextButton(onClick = cancel) { Text("Cancel", color = ice) }
             TextButton(enabled = name.isNotBlank(), onClick = { save(name.trim(), image) }) {
-                Text("Save", color = Color.White.copy(alpha = if (name.isBlank()) 0.38f else 1f))
+                Text("Save", color = ice.copy(alpha = if (name.isBlank()) 0.38f else 1f))
             }
         }
     }
@@ -408,25 +415,26 @@ private fun PlaylistEditor(row: LibraryRow?, initial: String?, cancel: () -> Uni
 internal fun Modifier.libraryGlass(radius: Int, bright: Boolean = false): Modifier {
     val shape = RoundedCornerShape(radius.dp)
     val surface = if (bright && LocalLiquidGlassEnabled.current && isGlassSupported())
-        liquidGlass(shape, surfaceTint = Color(0x44181818)) else this
+        liquidGlass(shape, surfaceTint = if (libraryLight) Color(0xAAFFFFFF) else Color(0x44181818)) else this
     return surface.clip(shape).background(Brush.linearGradient(listOf(
-        Color.White.copy(alpha = if (bright) 0.20f else 0.10f),
-        Color(0xFFFFFFFF).copy(alpha = if (bright) 0.09f else 0.04f),
-        Color.White.copy(alpha = 0.025f))))
-        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = if (bright) 0.46f else 0.18f),
-            Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.22f))), shape)
+        ice.copy(alpha = if (libraryLight) 0.045f else if (bright) 0.20f else 0.10f),
+        ice.copy(alpha = if (bright) 0.09f else 0.04f),
+        ice.copy(alpha = 0.025f))))
+        .border(1.dp, Brush.linearGradient(listOf(ice.copy(alpha = if (bright) 0.46f else 0.18f),
+            ice.copy(alpha = 0.06f), ice.copy(alpha = 0.22f))), shape)
 }
 
 @Composable
 private fun LibraryArt(url: String?) {
-    Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(Color(0xFF282828)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(if (libraryLight) Color(0xFFEDEDED) else Color(0xFF282828)), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.QueueMusic, null, tint = ice, modifier = Modifier.size(30.dp))
         if (!url.isNullOrEmpty()) AsyncImage(url, null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
 
+@Composable
 private fun libraryWash() = Brush.linearGradient(listOf(
-    Color(0xFF101010), Color.Black, Color.Black, Color.Black))
+    if (libraryLight) Color(0xFFF8F8F8) else Color(0xFF101010), libraryBase, libraryBase, libraryBase))
 
 @Composable
 private fun Modifier.enterLibraryGlass(): Modifier {
@@ -445,9 +453,9 @@ private fun RowScope.LibraryButton(icon: ImageVector, title: String, action: () 
     Row(Modifier.weight(1f).heightIn(min = 56.dp).then(surface).clip(shape).clickable(onClick = action)
         .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center) {
-        Icon(icon, null, tint = Color(0xFFF5F5F5), modifier = Modifier.size(20.dp))
+        Icon(icon, null, tint = ice, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(7.dp))
-        Text(title, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2)
+        Text(title, color = ice, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 2)
     }
 }
 
@@ -488,7 +496,7 @@ internal fun FreedomLibrary(state: LazyListState, padding: PaddingValues, open: 
                             }
                             Row(Modifier.padding(top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.LibraryMusic, null, tint = ice)
-                                Text("Library", modifier = Modifier.padding(start = 10.dp), fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("Library", modifier = Modifier.padding(start = 10.dp), fontSize = 20.sp, color = ice, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -499,20 +507,20 @@ internal fun FreedomLibrary(state: LazyListState, padding: PaddingValues, open: 
                             .clickable { open(ShelfItem(row.title, row.size.toString(), thumb, null, row.id)) }
                             .padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             LibraryArt(thumb)
-                            Text(row.title, color = Color.White, modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                            Text(row.title, color = ice, modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                                 fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Box {
-                                IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "Playlist menu", tint = Color.White) }
+                                IconButton(onClick = { expanded = true }) { Icon(Icons.Rounded.MoreVert, "Playlist menu", tint = ice) }
                                 if (expanded) PlaylistGlassCard(row.title, { expanded = false }) {
                                     TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
                                         expanded = false
                                         editor = row.id
-                                    }) { Text("Edit Playlist", color = Color.White) }
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                                    }) { Text("Edit Playlist", color = ice) }
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(ice.copy(alpha = 0.12f)))
                                     TextButton(modifier = Modifier.fillMaxWidth(), onClick = {
                                         expanded = false
                                         remove = row
-                                    }) { Text("Delete Playlist", color = Color(0xFFFF687B)) }
+                                    }) { Text("Delete Playlist", color = if (libraryLight) Color(0xFFAD1530) else Color(0xFFFF687B)) }
                                 }
                             }
                         }
@@ -539,15 +547,15 @@ internal fun FreedomLibrary(state: LazyListState, padding: PaddingValues, open: 
     }
     remove?.let { row ->
         PlaylistGlassCard("Delete Playlist", { remove = null }) {
-            Text("Delete “" + row.title + "”?", color = Color.White, modifier = Modifier.padding(vertical = 12.dp))
+            Text("Delete “" + row.title + "”?", color = ice, modifier = Modifier.padding(vertical = 12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { remove = null }) { Text("Cancel", color = Color.White) }
+                TextButton(onClick = { remove = null }) { Text("Cancel", color = ice) }
                 TextButton(onClick = {
                     if (OfflinePlaylists.isOfflinePlaylist(row.id)) OfflinePlaylists.delete(row.id)
                     else LocalPlaylistStore.deletePlaylist(row.id)
                     art.edit().remove(row.id).apply()
                     remove = null
-                }) { Text("Delete", color = Color(0xFFFF687B)) }
+                }) { Text("Delete", color = if (libraryLight) Color(0xFFAD1530) else Color(0xFFFF687B)) }
             }
         }
     }
@@ -556,7 +564,7 @@ internal fun FreedomLibrary(state: LazyListState, padding: PaddingValues, open: 
 @Composable
 private fun LibraryHeader(title: String, back: (() -> Unit)? = null, inset: Boolean = true) {
     val shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
-    val tint = Color.Black
+    val tint = libraryBase
     val surface = if (LocalLiquidGlassEnabled.current && isGlassSupported())
         Modifier.liquidGlass(shape, surfaceTint = tint.copy(alpha = 0.52f))
     else Modifier.background(tint, shape)
@@ -608,7 +616,7 @@ internal fun FreedomTracks(section: String, padding: PaddingValues, back: (() ->
                             Downloads.delete(context, target.videoId)
                         if (!removed) Toast.makeText(context, "Could not remove download", Toast.LENGTH_SHORT).show()
                     }
-                }) { Text("Remove", color = Color(0xFFFF687B)) }
+                }) { Text("Remove", color = if (libraryLight) Color(0xFFAD1530) else Color(0xFFFF687B)) }
             }
         )
     }
@@ -627,21 +635,21 @@ internal fun FreedomTracks(section: String, padding: PaddingValues, back: (() ->
             if (back == null) Text(section, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = ice,
                 modifier = Modifier.padding(14.dp))
             if (songs == null) CircularProgressIndicator(Modifier.padding(20.dp))
-            else if (tracks.isEmpty()) Text("No songs yet", color = Color.LightGray, modifier = Modifier.padding(20.dp))
+            else if (tracks.isEmpty()) Text("No songs yet", color = ice.copy(alpha = 0.72f), modifier = Modifier.padding(20.dp))
         }
         itemsIndexed(tracks) { i, song ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).libraryGlass(16)
                 .clickable { play(tracks, i) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 LibraryArt(song.thumbnailUrl)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(song.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(song.artist, color = Color.LightGray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.title, color = ice, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.artist, color = ice.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (section == "Offline songs") {
                     var expanded by remember(song.videoId) { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { expanded = true }) {
-                            Icon(Icons.Rounded.MoreVert, "Download menu", tint = Color.White)
+                            Icon(Icons.Rounded.MoreVert, "Download menu", tint = ice)
                         }
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             DropdownMenuItem(text = { Text("Remove") }, onClick = {
@@ -650,7 +658,7 @@ internal fun FreedomTracks(section: String, padding: PaddingValues, back: (() ->
                             })
                         }
                     }
-                } else IconButton(onClick = { menu(song) }) { Icon(Icons.Rounded.MoreVert, "Song menu", tint = Color.White) }
+                } else IconButton(onClick = { menu(song) }) { Icon(Icons.Rounded.MoreVert, "Song menu", tint = ice) }
             }
         }
     }

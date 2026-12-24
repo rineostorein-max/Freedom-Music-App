@@ -86,6 +86,9 @@ interface PlayerHost {
     fun MusicVideo(videoId: String, fit: Boolean, onRenderedChanged: (Boolean) -> Unit, modifier: Modifier) = Unit
 
     /** Whether [videoId] shows its picture, rather than playing as audio by the listener's choice. */
+    fun skipVideo(deltaMs: Long) {}
+    fun holdVideoSpeed(): () -> Unit = {}
+
     fun showsMusicVideoPicture(videoId: String): Boolean = true
 
     /** The playing music video's width over its height. */

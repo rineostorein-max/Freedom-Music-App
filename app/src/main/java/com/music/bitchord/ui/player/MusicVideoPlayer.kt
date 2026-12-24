@@ -101,6 +101,12 @@ object MusicVideoEngine {
     private val scope = MainScope()
 
     private var controller: Player? = null
+
+    internal fun skipVideo(deltaMs: Long) {
+        val audio = controller ?: return
+        val end = audio.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        audio.seekTo((audio.currentPosition + deltaMs).coerceIn(0L, end))
+    }
     private var player: ExoPlayer? = null
     private class Surface(val view: TextureView, val priority: Int)
 

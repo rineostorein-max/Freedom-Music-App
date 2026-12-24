@@ -228,22 +228,22 @@ private fun layoutStory(
     // The song, and under it the app it came from in place of Apple's "Music".
     val thumbY = bandTop + STORY_BAND_PAD
     drawArtwork(canvas, cover, card.song.title, x, thumbY, STORY_THUMB, false)
-    val textX = x + STORY_THUMB + 28f
+    val textX = x + STORY_THUMB + 31f
     val room = left + STORY_PANEL_W - STORY_PAD - textX
     // Title and artist at one size and nearly one brightness, as in Apple's:
     // the credit is read, not skimmed past.
-    val title = type.body(36f, Color.WHITE, bold = true)
-    val artist = type.body(36f, 0xE6FFFFFF.toInt())
+    val title = type.body(40f, Color.WHITE, bold = true)
+    val artist = type.body(40f, 0xE6FFFFFF.toInt())
     val lines = if (showLogo) 3 else 2
     // The credit's lines, centred as a block on the sleeve beside them.
-    val lineH = 44f
+    val lineH = 49f
     var baseline = thumbY + (STORY_THUMB - lineH * lines) / 2f + lineH - 10f
     canvas.drawText(ellipsised(card.song.title, title, room), textX, baseline, title)
     baseline += lineH
     canvas.drawText(ellipsised(card.song.artist, artist, room), textX, baseline, artist)
     if (showLogo) {
         baseline += lineH
-        val brand = type.body(30f, 0x99FFFFFF.toInt(), bold = true)
+        val brand = type.body(33f, 0x99FFFFFF.toInt(), bold = true)
         canvas.drawText(BRAND, textX, baseline, brand)
     }
     return CardLayout(bitmap.width, bitmap.height, bitmap, place(plan, x, top + STORY_PAD))
@@ -1155,19 +1155,19 @@ private val FIT_LADDER = floatArrayOf(96f, 88f, 80f, 72f, 64f, 56f, 50f, 44f, 38
 
 // ── The story ──────────────────────────────────────────────────────────────
 
-/** The card in the middle of the story: about 70% of the frame's width. */
-private const val STORY_PANEL_W = 760f
+/** The card in the middle of the story: about 78% of the frame's width. */
+private const val STORY_PANEL_W = 840f
 
 /** Tallest it grows, clear of a story app's header and reply bar. */
-private const val STORY_PANEL_MAX_H = 1280f
-private const val STORY_PAD = 52f
-private const val STORY_RADIUS = 44f
-private const val STORY_THUMB = 128f
+private const val STORY_PANEL_MAX_H = 1416f
+private const val STORY_PAD = 57f
+private const val STORY_RADIUS = 49f
+private const val STORY_THUMB = 142f
 /** Air above and below the sleeve inside the song's band. */
-private const val STORY_BAND_PAD = 40f
+private const val STORY_BAND_PAD = 44f
 
 /** Smaller than the card's: the story is a quote in a frame, not a poster of it. */
-private val STORY_LADDER = floatArrayOf(60f, 56f, 52f, 48f, 44f, 40f, 36f, 32f)
+private val STORY_LADDER = floatArrayOf(66f, 62f, 57f, 53f, 49f, 44f, 40f, 35f)
 
 // ── The panel's type, as ratios ────────────────────────────────────────────
 // Every number here is one the lyrics panel uses, divided by the size it uses
