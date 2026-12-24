@@ -8,7 +8,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,67 +28,37 @@ import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.liquidGlass
 import com.music.bitchord.ui.components.topBarHeight
-import kotlinx.coroutines.delay
 
 internal val LocalFreedomReady = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
 internal fun FreedomLaunch(show: Boolean, content: @Composable () -> Unit) {
-    var visible by remember { mutableStateOf(show) }
-    var ready by remember { mutableStateOf(!show) }
+    // Keep the native starting window until Home is ready. Never draw a second splash.
+    val view = androidx.compose.ui.platform.LocalView.current
     val loaded = remember { kotlinx.coroutines.CompletableDeferred<Unit>() }
     val report = remember { { loaded.complete(Unit); Unit } }
-    LaunchedEffect(Unit) {
-        if (!AppSettings.onboardingComplete.value) AppSettings.setOnboardingComplete()
-        if (show) {
-            withFrameNanos { }
-            ready = true
-            // Allow a failed connection or a deep link to leave the splash too.
-            delay(650)
-            kotlinx.coroutines.withTimeoutOrNull(15_000L) { loaded.await() }
-            withFrameNanos { }
-            visible = false
-        }
-    }
-    Box(Modifier.fillMaxSize()) {
-        if (ready) CompositionLocalProvider(LocalFreedomReady provides report) { content() }
-        if (visible) {
-            Box(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
-                awaitEachGesture {
-                    do {
-                        val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
-                }
-            }, contentAlignment = Alignment.Center) {
-                BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(),
-                    contentAlignment = Alignment.Center) {
-                    val logoSize = minOf(104.dp, maxHeight * 0.32f)
-                    val gap = minOf(160.dp, maxHeight * 0.22f)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(bottom = 40.dp)) {
-                        // The vector includes the transparent Android splash safe area.
-                        Box(Modifier.size(logoSize), contentAlignment = Alignment.Center) {
-                            androidx.compose.foundation.Image(
-                                painter = androidx.compose.ui.res.painterResource(R.drawable.freedom_lockup),
-                                contentDescription = null,
-                                modifier = Modifier.requiredSize(logoSize * (288f / 103.04f)),
-                            )
-                        }
-                        Spacer(Modifier.height(gap))
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(R.drawable.freedom_wordmark),
-                            contentDescription = stringResource(R.string.app_name),
-                            modifier = Modifier.size(130.dp, 18.dp),
-                        )
-                    }
-                    Text("Please wait", color = Color.White.copy(alpha = 0.68f),
-                        fontSize = 14.sp, letterSpacing = 0.6.sp,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp))
-                }
+    var waiting by remember { mutableStateOf(show) }
+    if (waiting) {
+        DisposableEffect(view) {
+            val observer = view.viewTreeObserver
+            val gate = android.view.ViewTreeObserver.OnPreDrawListener { !waiting }
+            observer.addOnPreDrawListener(gate)
+            onDispose {
+                val current = if (observer.isAlive) observer else view.viewTreeObserver
+                current.removeOnPreDrawListener(gate)
+                view.postInvalidateOnAnimation()
             }
         }
     }
+    LaunchedEffect(Unit) {
+        if (!AppSettings.onboardingComplete.value) AppSettings.setOnboardingComplete()
+        if (show) {
+            // Bound first-draw latency even when offline or launched from a deep link.
+            kotlinx.coroutines.withTimeoutOrNull(3500L) { loaded.await() }
+            waiting = false
+        }
+    }
+    CompositionLocalProvider(LocalFreedomReady provides report) { content() }
 }
 
 @Composable

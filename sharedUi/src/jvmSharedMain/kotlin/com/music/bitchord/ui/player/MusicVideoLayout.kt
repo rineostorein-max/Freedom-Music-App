@@ -92,6 +92,7 @@ internal fun FullscreenVideoPlayer(
     modifier: Modifier = Modifier,
 ) {
     HideSystemBars(true)
+    val zoom = rememberVideoZoom(song.videoId)
     var controlsShown by remember { mutableStateOf(true) }
     // Bumped by every touch on the controls, so the idle timer starts over.
     var touches by remember { mutableIntStateOf(0) }
@@ -106,6 +107,7 @@ internal fun FullscreenVideoPlayer(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .then(zoom.input(fitted = true))
             .videoGestures(song.videoId) { controlsShown = !controlsShown },
     ) {
         // Black with a spinner until the picture's first frame lands.
@@ -114,7 +116,7 @@ internal fun FullscreenVideoPlayer(
             videoId = song.videoId,
             fit = true,
             onRenderedChanged = onRenderedChanged,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(zoom.picture()),
         )
 
         AnimatedVisibility(

@@ -2527,7 +2527,7 @@ fun NowPlayingScreen(
                                             videoId = song.videoId,
                                             fit = !squareVideo,
                                             onRenderedChanged = { videoRendered = it },
-                                            modifier = Modifier.videoGestures(song.videoId).fillMaxSize(),
+                                            modifier = Modifier.videoGestures(song.videoId).fillMaxSize().inlineVideoZoom(song.videoId, !squareVideo),
                                         )
                                         if (!panelOpen) {
                                             VideoCornerControls(
@@ -4083,7 +4083,7 @@ fun NowPlayingScreen(
                                         onRenderedChanged = { videoRendered = it },
                                         modifier = Modifier.videoGestures(song.videoId)
                                             .fillMaxSize()
-                                            .clip(RoundedCornerShape(10.dp)),
+                                            .clip(RoundedCornerShape(10.dp)).inlineVideoZoom(song.videoId, !squareVideo),
                                     )
                                     VideoCornerControls(
                                         fullscreen = false,
