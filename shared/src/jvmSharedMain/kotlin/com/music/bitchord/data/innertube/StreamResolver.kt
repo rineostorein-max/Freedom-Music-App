@@ -79,8 +79,25 @@ object StreamResolver {
      * afresh — for a setting that changes which stream a resolve picks.
      */
     fun forgetResolved() {
-        recent.clear()
+        route = Route()
     }
+
+    // A request that began on the old network may finish after a handover.
+    // Keep its result and all its waiters scoped to that old route.
+    private class Route {
+        val recent = ConcurrentHashMap<String, Resolved>()
+        val inFlight = ConcurrentHashMap<String, Deferred<Stream>>()
+    }
+
+    @Volatile private var route = Route()
+
+    fun resolving(videoId: String) = route.inFlight.containsKey(videoId)
+
+    fun forgetUrl(videoId: String) {
+        route.recent.remove(videoId)
+    }
+
+    class ResolutionTimeout(videoId: String) : IOException("Stream lookup timed out for $videoId")
 
     private const val TAG = "BitChord"
 
@@ -281,7 +298,8 @@ object StreamResolver {
     suspend fun resolve(videoId: String): String {
         init
 
-        recent[videoId]
+        val active = route
+        active.recent[videoId]
             ?.takeIf { MonotonicClock.nowMs() - it.at < URL_TTL_MS }
             ?.let { return it.url }
 
@@ -290,13 +308,13 @@ object StreamResolver {
         // See [rememberUnplayable] for why this is the fix for "stuck loading".
         unplayableReason(videoId)?.let { throw PermanentlyUnplayableException(it) }
 
-        val stream = coalescedResolve(videoId)
+        val stream = coalescedResolve(videoId, active)
 
         // The container carries no bitrate field, so this is the only place the
         // real figure is ever known.
         NerdStats.onStreamPicked(videoId, stream.kbps)
         stream.loudnessDb?.let { loudness[videoId] = it }
-        remember(videoId, stream.url)
+        remember(videoId, stream.url, active.recent)
         return stream.url
     }
 
@@ -407,8 +425,19 @@ object StreamResolver {
      * single largest producer of lines in the log, and every one of them was
      * previously filed against whatever happened to be playing while the walk
      * ran, which for read-ahead is the track before this one.
-     */    private suspend fun coalescedResolve(videoId: String): Stream {
-        inFlight[videoId]?.let { return it.await() }
+     */
+    private suspend fun coalescedResolve(videoId: String, active: Route): Stream {
+        val inFlight = active.inFlight
+        suspend fun bounded(task: Deferred<Stream>): Stream {
+            // Ordinary cancellation (e.g. skipping a preload) leaves shared work intact.
+            // Only a genuinely stalled lookup is detached so retry can start fresh.
+            return withTimeoutOrNull(115_000L) { task.await() } ?: run {
+                inFlight.remove(videoId, task)
+                throw ResolutionTimeout(videoId)
+            }
+        }
+
+        inFlight[videoId]?.let { return bounded(it) }
         // Started lazily so that losing the race below costs nothing: the walk
         // that gets discarded has not run a line, so cancelling it fires no
         // requests and leaves no half-finished deferred behind.
@@ -418,7 +447,7 @@ object StreamResolver {
         val running = inFlight.putIfAbsent(videoId, walk)
         if (running != null) {
             walk.cancel()
-            return running.await()
+            return bounded(running)
         }
         // Unregistered by the walk's own completion rather than by the awaiter,
         // which is the difference between coalescing and only appearing to.
@@ -436,10 +465,9 @@ object StreamResolver {
         // promised one walk per videoId and the finally guaranteed the opposite.
         walk.invokeOnCompletion { inFlight.remove(videoId, walk) }
         walk.start()
-        return walk.await()
+        return bounded(walk)
     }
 
-    private val inFlight = ConcurrentHashMap<String, Deferred<Stream>>()
 
     private val resolverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -1485,14 +1513,14 @@ object StreamResolver {
      * enough to fail a play. Twenty minutes covers a track and the seeking
      * around it while staying well inside the window where the URL is good.
      */
-    private val recent = ConcurrentHashMap<String, Resolved>()
+    private val recent get() = route.recent
 
     private const val URL_TTL_MS = 20 * 60 * 1000L
 
     /** Enough for the queue in hand; this is a latency cache, not a store. */
     private const val MAX_REMEMBERED = 32
 
-    private fun remember(videoId: String, url: String) {
+    private fun remember(videoId: String, url: String, recent: ConcurrentHashMap<String, Resolved>) {
         if (recent.size >= MAX_REMEMBERED) {
             val cutoff = MonotonicClock.nowMs() - URL_TTL_MS
             recent.entries.removeAll { it.value.at < cutoff }

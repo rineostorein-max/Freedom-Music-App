@@ -1237,11 +1237,60 @@ class PlaybackService : MediaLibraryService() {
      * — and this has to move with it. It is attached to exactly one player at a
      * time: the one [player] names.
      */
+    private var bufferWatch: Job? = null
+    private var watchedPlayer: ExoPlayer? = null
+    private var watchedItem: MediaItem? = null
+    private var restartedItem: MediaItem? = null
+
+    private fun watchBuffer(active: ExoPlayer) {
+        val item = active.currentMediaItem
+        if (active.isPlaying || item !== restartedItem) restartedItem = null
+        val uri = item?.localConfiguration?.uri
+        val id = uri?.takeIf { it.scheme == "bitchord" && it.host == "watch" }?.getQueryParameter("v")
+        if (item == null || id == null || !active.playWhenReady ||
+            active.playbackState != Player.STATE_BUFFERING || ListenTogether.state.value.inParty) {
+            bufferWatch?.cancel()
+            bufferWatch = null
+            watchedPlayer = null
+            watchedItem = null
+            return
+        }
+        if (watchedPlayer === active && watchedItem === item && bufferWatch?.isActive == true) return
+        bufferWatch?.cancel()
+        watchedPlayer = active
+        watchedItem = item
+        bufferWatch = scope.launch {
+            val progress = BufferProgress(SystemClock.elapsedRealtime(), active.currentPosition, active.bufferedPosition)
+            while (isActive) {
+                delay(5_000L)
+                if (player !== active || active.currentMediaItem !== item || !active.playWhenReady ||
+                    active.playbackState != Player.STATE_BUFFERING || ListenTogether.state.value.inParty) break
+                if (!progress.stalled(SystemClock.elapsedRealtime(), active.currentPosition,
+                        active.bufferedPosition, StreamResolver.resolving(id), AudioCache.isOffline())) continue
+                StreamResolver.forgetUrl(id)
+                bufferWatch = null
+                // stop retains the playlist and playhead. Never call play(): a pause wins.
+                if (restartedItem === item) {
+                    TrackLog.w("BitChord", "No buffer progress after a fresh attempt for $id", about = id)
+                    active.pause()
+                    active.stop()
+                } else {
+                    restartedItem = item
+                    TrackLog.w("BitChord", "Restarting stalled read for $id", about = id)
+                    active.stop()
+                    active.prepare()
+                }
+                break
+            }
+        }
+    }
+
     private val playbackListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             val activePlayer = this@PlaybackService.player ?: return
             if (player === activePlayer) updateAudioEffectSession(activePlayer)
             if (player === activePlayer) {
+                watchBuffer(activePlayer)
                 queueUndoMutationSettled?.complete(Unit)
                 queueUndoRestoreBatch?.takeIf { it.matches(activePlayer) }?.settled?.complete(Unit)
             }
@@ -1336,6 +1385,7 @@ class PlaybackService : MediaLibraryService() {
          * on the audio, which is what the media notification shows too.
          */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) offlineRetry?.cancel()
             // A pause or resume the listener asked for, or one that arrived
             // from a headset, the notification or audio focus. The queue
             // running out is not a pause: the next track is about to arrive.
@@ -1383,6 +1433,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            offlineRetry?.cancel()
             invalidateQueueUndo()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
@@ -1730,6 +1781,7 @@ class PlaybackService : MediaLibraryService() {
         // FLAC playing its cached Opus with no second look, permanently, because
         // its id was still recorded as answered. Both are documented where the
         // state lives.
+        StreamResolver.forgetResolved()
         NerdStats.forgetLastSession()
         localBitrateCache.clear()
         measuredBitrateCache.clear()
@@ -2123,10 +2175,12 @@ class PlaybackService : MediaLibraryService() {
                     .build()
             }
             val won = runBlocking(about) {
-                resolveWithModulePriority(
-                    videoId = videoId,
-                    target = SourceResolver.targetIn(dataSpec.uri),
-                )
+                withTimeoutOrNull(RESOLVE_TIMEOUT_MS) {
+                    resolveWithModulePriority(
+                        videoId = videoId,
+                        target = SourceResolver.targetIn(dataSpec.uri),
+                    )
+                } ?: throw StreamResolver.ResolutionTimeout(videoId)
             }
             when (won) {
                 is Resolved.Module -> {
@@ -5093,6 +5147,7 @@ class PlaybackService : MediaLibraryService() {
      * that fails the same way every time stops rather than loops. Reset when
      * the queue genuinely moves on, not when a track merely re-prepares.
      */
+    private var offlineRetry: Job? = null
     private val recoveries = mutableMapOf<String, Int>()
 
     /**
@@ -5133,7 +5188,10 @@ class PlaybackService : MediaLibraryService() {
             var cause = error
             var depth = 0
             while (cause != null && depth++ < CAUSE_DEPTH) {
-                if (cause is StreamResolver.PermanentlyUnplayableException) return true
+                // A full lookup timeout already spent the whole network budget.
+                // Let service recovery supersede it instead of stacking Media3 retries.
+                if (cause is StreamResolver.PermanentlyUnplayableException ||
+                    cause is StreamResolver.ResolutionTimeout || cause is TimeoutCancellationException) return true
                 cause = cause.cause?.takeIf { it !== cause }
             }
             return false
@@ -5212,6 +5270,26 @@ class PlaybackService : MediaLibraryService() {
         if (error.cause is ManifestSourceRequired &&
             replayAsManifest(player, item, uri, position, beforeRead = true)
         ) return
+        val youtubeId = uri?.takeIf { it.scheme == "bitchord" }?.getQueryParameter("v")
+        if (youtubeId != null && permanentReason(error) == null) {
+            StreamResolver.forgetUrl(youtubeId)
+            if (AudioCache.isOffline() && player.playWhenReady && !ListenTogether.state.value.inParty) {
+                // Do not consume the queue while offline. Never resume a different
+                // item, a user pause, or a playback already restarted by the UI.
+                offlineRetry?.cancel()
+                offlineRetry = scope.launch {
+                    delay(750L)
+                    AppSettings.meteredConnection.first { it != null }
+                    if (isActive && this@PlaybackService.player === player &&
+                        player.currentMediaItem === item && player.playWhenReady &&
+                        player.playerError === error && player.playbackState == Player.STATE_IDLE) {
+                        StreamResolver.forgetUrl(youtubeId)
+                        player.prepare()
+                    }
+                }
+                return
+            }
+        }
         val attempts = recoveries.getOrDefault(mediaId, 0) + 1
         recoveries[mediaId] = attempts
         TrackLog.w(
@@ -9349,6 +9427,8 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        bufferWatch?.cancel()
+        offlineRetry?.cancel()
         runCatching { unregisterReceiver(carConnectionReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()

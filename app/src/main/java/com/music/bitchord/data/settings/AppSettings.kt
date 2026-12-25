@@ -1524,7 +1524,10 @@ object AppSettings {
         runCatching {
             manager.registerDefaultNetworkCallback(
                 object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) = refresh()
+                    override fun onAvailable(network: Network) {
+                        StreamResolver.forgetResolved()
+                        refresh()
+                    }
                     override fun onLost(network: Network) = refresh()
                     override fun onCapabilitiesChanged(
                         network: Network,

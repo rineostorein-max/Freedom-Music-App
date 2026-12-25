@@ -14,7 +14,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import androidx.media3.common.MediaItem
@@ -50,6 +54,13 @@ private val queueSnapshotRefreshRevision = mutableLongStateOf(0L)
 private val queueTierOverrides = mutableStateMapOf<Pair<String, String>, QueueTier>()
 
 private class QueueSnapshotRefreshListener : MediaController.Listener {
+    var disconnected by mutableStateOf(false)
+
+    override fun onDisconnected(controller: MediaController) {
+        ready = false
+        disconnected = true
+    }
+
     var lastQueueRefreshRevision = Long.MIN_VALUE
     var ready = false
 
@@ -114,28 +125,35 @@ internal fun resolveQueueRepeatMode(previous: Int, controller: Int, confirmed: I
 fun rememberMediaController(): MediaController? {
     val context = LocalContext.current
     var controller by remember { mutableStateOf<MediaController?>(null) }
-    val listener = remember(context) { QueueSnapshotRefreshListener() }
-
-    DisposableEffect(context) {
+    val foreground by rememberUpdatedState(rememberIsForeground())
+    LaunchedEffect(context) {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        val future = MediaController.Builder(context, token)
-            .setListener(listener)
-            .buildAsync()
-        future.addListener(
-            {
-                val connected = runCatching { future.get() }.getOrNull()
-                if (connected != null) {
+        var backoff = 500L
+        while (isActive) {
+            // Keep a live binding through screen-off, but never wake a dead service
+            // repeatedly from the background. Each attempt owns its listener.
+            snapshotFlow { foreground }.first { it }
+            val listener = QueueSnapshotRefreshListener()
+            val future = MediaController.Builder(context, token).setListener(listener).buildAsync()
+            try {
+                val connected = runCatching { withTimeoutOrNull(15_000L) { future.await() } }.getOrNull()
+                if (connected != null && connected.isConnected && !listener.disconnected) {
                     listener.lastQueueRefreshRevision = connected.sessionExtras
                         .getLong(EXTRA_QUEUE_REFRESH_REVISION, Long.MIN_VALUE)
                     listener.ready = true
+                    controller = connected
+                    backoff = 500L
+                    // Recheck the binder on resume even if no disconnect event arrived.
+                    snapshotFlow { listener.disconnected || (foreground && !connected.isConnected) }
+                        .first { it }
                 }
-                controller = connected
-            },
-            ContextCompat.getMainExecutor(context),
-        )
-        onDispose {
-            MediaController.releaseFuture(future)
-            controller = null
+            } finally {
+                controller = null
+                listener.ready = false
+                MediaController.releaseFuture(future)
+            }
+            delay(backoff)
+            backoff = (backoff * 2).coerceAtMost(8_000L)
         }
     }
     return controller
@@ -424,7 +442,7 @@ private suspend fun MediaController.acknowledgedQueueEdit(action: String, args: 
 @Composable
 fun rememberPlayerState(controller: MediaController?): PlayerState {
     val position = remember { PlaybackPosition() }
-    var state by remember { mutableStateOf(PlayerState(position = position)) }
+    var state by remember(controller) { mutableStateOf(PlayerState(position = position)) }
     val queueRefreshRevision = queueSnapshotRefreshRevision.longValue
 
     DisposableEffect(controller, queueRefreshRevision) {
