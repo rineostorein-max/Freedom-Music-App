@@ -4485,7 +4485,7 @@ private fun BitChordApp(
             }
             SongActionsMenu(
                 playerTools = if (fromPlayer && !fromQueue) {
-                    { sleep ->
+                    { sleep, shortcuts ->
                         var pitch by remember(controller) { mutableStateOf(controller?.playbackParameters?.pitch ?: 1f) }
                         com.music.bitchord.ui.components.YumaPlayerOptions(song, pitch,
                             setPitch = { value ->
@@ -4494,7 +4494,7 @@ private fun BitChordApp(
                                     pitch = value
                                 }
                             },
-                            sleep = sleep, share = share)
+                            sleep = sleep, share = share, shortcuts = shortcuts)
                     }
                 } else null,
                 song = song,
@@ -5596,8 +5596,8 @@ private fun BitChordApp(
         if (showHomeLayoutEditor) {
             HomeLayoutEditorHost(
                 state = visibleHomeState,
-                includeTopPicks = !hideTopPicks,
-                includeMoods = !hideHomeMoods,
+                includeTopPicks = false,
+                includeMoods = false,
                 hazeState = hazeState,
                 onDismiss = { showHomeLayoutEditor = false },
             )
@@ -6632,10 +6632,7 @@ private fun HomeLayoutEditorHost(
     val topPicksTitle = stringResource(R.string.home_section_top_picks)
     val moodsTitle = stringResource(R.string.find_your_mood)
     val recentsTitle = stringResource(R.string.shelf_recents)
-    val speedDialTitle = stringResource(R.string.speed_dial)
-    // Read here rather than passed in, to keep [BitChordApp] under its size limit.
-    val speedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
-    val sections = remember(state, includeTopPicks, includeMoods, speedDial, topPicksTitle, moodsTitle, recentsTitle, speedDialTitle) {
+    val sections = remember(state, includeTopPicks, includeMoods, topPicksTitle, moodsTitle, recentsTitle) {
         homeSectionsFor(
             state = state,
             topPicksTitle = topPicksTitle,
@@ -6643,7 +6640,6 @@ private fun HomeLayoutEditorHost(
             recentsTitle = recentsTitle,
             includeTopPicks = includeTopPicks,
             includeMoods = includeMoods,
-            speedDialTitle = speedDialTitle.takeIf { speedDial },
         )
     }
     BackHandler(onBack = onDismiss)

@@ -107,7 +107,7 @@ import java.util.Locale
  */
 @Composable
 fun SongActionsMenu(
-    playerTools: (@Composable (sleep: () -> Unit) -> Unit)? = null,
+    playerTools: (@Composable (sleep: () -> Unit, shortcuts: @Composable () -> Unit) -> Unit)? = null,
     song: Song,
     signedIn: Boolean,
     likeStatus: LikeStatus,
@@ -221,18 +221,26 @@ fun SongActionsMenu(
         val canRate = isOffline || signedIn
         val shareAction = onShare?.takeIf { !isOffline }
         if (playerTools != null) {
-            playerTools { pickingSleepTimer = true }
-            DownloadRow(song, palette, isOffline, onDownload)
             var chooseList by remember(song.videoId) { mutableStateOf(false) }
             val saved = com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle().value
             val device = com.music.bitchord.data.OfflinePlaylists.playlists.collectAsStateWithLifecycle().value
             val favourite = com.music.bitchord.isFreedomLiked(song, saved, device)
-            ActionRow(if (favourite) androidx.compose.material.icons.Icons.Rounded.Favorite else androidx.compose.material.icons.Icons.Rounded.FavoriteBorder,
-                if (favourite) "Unlike song" else "Like song", tint = if (favourite) Color(0xFFFF5779) else null) {
-                com.music.bitchord.toggleFreedomLike(song)
+            playerTools({ pickingSleepTimer = true }) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    PlayerShortcut(
+                        if (favourite) "Unlike Song" else "Like Song",
+                        if (favourite) androidx.compose.material.icons.Icons.Rounded.Favorite
+                        else androidx.compose.material.icons.Icons.Rounded.FavoriteBorder,
+                        Modifier.weight(1f),
+                        tint = if (favourite) Color(0xFFFF5779) else Color.White,
+                    ) { com.music.bitchord.toggleFreedomLike(song) }
+                    DownloadRow(song, palette, isOffline, onDownload, shortcut = Modifier.weight(1f))
+                }
+                PlayerShortcut("Add to Playlist", SfIcons.AddToPlaylist,
+                    Modifier.fillMaxWidth().padding(bottom = 8.dp)) { chooseList = true }
             }
             if (chooseList) com.music.bitchord.FreedomPlaylistPicker(song) { chooseList = false }
-            ActionRow(SfIcons.AddToPlaylist, "Add to Playlist") { chooseList = true }
             ActionRow(SfIcons.Info, "Track Details", description = "Codec, bitrate and file info") { showingSongInfo = true }
             // The active track has a closed list of actions. Never fall through to
             // the general-purpose context menu, even while metadata is loading.
@@ -532,7 +540,8 @@ private fun neutralMenuPalette(): ArtworkPalette {
  * arrangement the sleep timer row already uses.
  */
 @Composable
-private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean, onDownload: () -> Unit) {
+private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean,
+    onDownload: () -> Unit, shortcut: Modifier? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val active by Downloads.active.collectAsStateWithLifecycle()
@@ -556,6 +565,30 @@ private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean,
     // reporting last week's dead connection the next time the menu is opened.
     DisposableEffect(song.videoId) {
         onDispose { Downloads.dismissFailure(song.videoId) }
+    }
+
+    if (shortcut != null) {
+        when (val state = active[song.videoId]) {
+            DownloadState.Queued -> PlayerShortcut(stringResource(R.string.cancel), SfIcons.Download, shortcut) {
+                Downloads.cancel(song.videoId)
+            }
+            is DownloadState.Running -> {
+                val progress = if (state.fraction > 0f) " ${(state.fraction * 100).toInt()}%" else ""
+                PlayerShortcut(stringResource(R.string.cancel) + progress, SfIcons.Download, shortcut) {
+                    Downloads.cancel(song.videoId)
+                }
+            }
+            is DownloadState.Failed -> PlayerShortcut(stringResource(R.string.retry), SfIcons.ErrorOutline,
+                shortcut, tint = Color(0xFFFF687B), onClick = onDownload)
+            null -> when {
+                file != null -> PlayerShortcut("Delete Download", SfIcons.Downloaded, shortcut) {
+                    scope.launch { Downloads.delete(context, song.videoId) }
+                }
+                isOffline -> PlayerShortcut("On Device", SfIcons.Downloaded, shortcut, enabled = false) {}
+                else -> PlayerShortcut("Download Song", SfIcons.Download, shortcut, onClick = onDownload)
+            }
+        }
+        return
     }
 
     when (val state = active[song.videoId]) {

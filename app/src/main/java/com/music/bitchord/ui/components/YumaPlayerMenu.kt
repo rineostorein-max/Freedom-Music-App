@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -94,23 +96,31 @@ internal fun YumaPlayerSheet(song: Song?, haze: HazeState, dismiss: () -> Unit, 
 }
 
 @Composable
+internal fun PlayerShortcut(
+    label: String, icon: ImageVector, modifier: Modifier = Modifier,
+    tint: Color = Color.White, enabled: Boolean = true, onClick: () -> Unit,
+) {
+    Row(modifier.clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.12f))
+        .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+        .heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontSize = 13.sp, lineHeight = 16.sp, color = Color.White,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 internal fun YumaPlayerOptions(song: Song, pitch: Float, setPitch: (Float) -> Unit,
-    sleep: () -> Unit, share: () -> Unit) {
+    sleep: () -> Unit, share: () -> Unit, shortcuts: @Composable () -> Unit) {
     var page by remember(song.videoId) { mutableStateOf("") }
     val speed by AppSettings.playbackSpeed.collectAsState()
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((label, icon, action) in listOf(
-            Triple("Share", SfIcons.Share, share),
-            Triple("Sleep Timer", SfIcons.SleepTimer, sleep))) {
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.12f))
-                .clickable(onClick = action).padding(vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(icon, label, tint = Color.White, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(label, fontSize = 13.sp, color = Color.White)
-            }
-        }
+        PlayerShortcut("Share", SfIcons.Share, Modifier.weight(1f), onClick = share)
+        PlayerShortcut("Sleep Timer", SfIcons.SleepTimer, Modifier.weight(1f), onClick = sleep)
     }
+    shortcuts()
     ActionRow(SfIcons.GraphicEq, "Equalizer", description = "Audio effects and presets") { page = "Equalizer" }
     ActionRow(SfIcons.MusicNote, "Playback Speed", value = "%.2f×".format(speed), description = "Tempo and pitch") { page = "Playback Speed" }
     if (page.isNotEmpty()) {
