@@ -1,7 +1,7 @@
 # Freedom Music
 
 **Android · v1.2.2**
-Freedom Music development and design by Abdul Samad.
+Freedom Music development and design by Samad
 
 Browse the source for the Android app, including its Liquid Glass interface, Home and Search, music and video playback, playlists and synchronized lyrics.
 
