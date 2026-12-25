@@ -752,7 +752,6 @@ private fun BitChordApp(
      * never *the* thing on screen: it is always beside whatever is, so the
      * question has to be answered by whoever opened the menu.
      */
-    var menuFromHome by remember { mutableStateOf(false) }
     var menuFromPlayer by remember { mutableStateOf(false) }
     /** Whether the track menu was opened from a row in the player's queue. */
     var menuFromQueue by remember { mutableStateOf(false) }
@@ -790,7 +789,6 @@ private fun BitChordApp(
     val pageBackdrop = rememberSnapshotBackdrop()
     /** Holding a row anywhere but the player — the menu without the player's rows. */
     val openSongMenu: (Song) -> Unit = { song ->
-        menuFromHome = false
         menuFromPlayer = false
         menuFromQueue = false
         songMenuOrigin = LongPressOrigin.consume()
@@ -1169,7 +1167,7 @@ private fun BitChordApp(
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {
-        MusicVideoEngine.attach(controller)
+        MusicVideoEngine.attach(controller, context.applicationContext)
         onDispose { MusicVideoEngine.attach(null) }
     }
     // A resume in a party is performed on the instant the server schedules, not
@@ -1246,6 +1244,7 @@ private fun BitChordApp(
     }
     val shuffleEnabled by QueueShuffle.enabled.collectAsStateWithLifecycle()
     // The menu and credit button control the same silent picture, never the audio queue.
+    val videoEnabled by MusicVideoEngine.enabled.collectAsStateWithLifecycle()
     val picture by MusicVideoEngine.picture.collectAsStateWithLifecycle()
     val versionContext = LocalContext.current
     fun togglePicture(track: Song) {
@@ -1606,97 +1605,12 @@ private fun BitChordApp(
     }
 
     /**
-     * Starts the explicit station offered by every song overflow menu.
-     *
-     * The related tracks come from YouTube Music's own RDAMVM watch queue.
-     * Loading happens before the player is touched so a failed request cannot
-     * destroy the queue already playing. Once ready, the whole old queue is
-     * replaced in one Media3 operation.
-     */
-    val startRadio: (Song) -> Unit = { song ->
-        val originalController = controller
-        if (originalController != null && !refusedByHost()) {
-            val request = ++playRequestGeneration
-            // Ignore AutoPlay's tail: it may legitimately grow while the
-            // request is in flight and does not mean the listener chose a
-            // different queue. A new album/song queue does.
-            val originalManualQueue = (0 until originalController.mediaItemCount)
-                .map { originalController.getMediaItemAt(it) }
-                .filterNot { it.fromAutoplay }
-                .map { it.mediaId }
-            scope.launch {
-                val seed = song.copy(
-                    radioName = song.title,
-                    playbackSource = song.title,
-                    playbackSourceType = PlaybackSourceType.SHARED_LINK,
-                    playbackSourceId = song.videoId,
-                )
-                val related = loadAutoplayTracks(
-                    existing = listOf(seed),
-                    seedSong = seed,
-                    limit = INITIAL_RADIO_TRACKS,
-                ).getOrElse {
-                    if (request == playRequestGeneration) {
-                        Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-                if (related.isEmpty()) {
-                    if (request == playRequestGeneration) {
-                        Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
-                    }
-                    return@launch
-                }
-                val activeController = controller
-                val activeManualQueue = (0 until activeController.mediaItemCount)
-                    .map { activeController.getMediaItemAt(it) }
-                    .filterNot { it.fromAutoplay }
-                    .map { it.mediaId }
-                if (request != playRequestGeneration || activeManualQueue != originalManualQueue) {
-                    return@launch
-                }
-                // Cancel any armed crossfade/AutoPlay work and erase the old
-                // cold-start snapshot before the visible queue is replaced.
-                activeController.beginRadioQueue()
-                val currentIndex = activeController.currentMediaItemIndex
-                val currentItem = activeController.currentMediaItem
-                if (currentIndex >= 0 && currentItem?.mediaId == song.videoId) {
-                    // Keep the current MediaItem itself untouched. Replacing it,
-                    // even with the same song, reparses the source at position
-                    // zero and audibly stops/restarts the track.
-                    // Station first, old tail after: removing first leaves the
-                    // current track briefly last, and AutoPlay answers that by
-                    // appending this same radio a second time.
-                    activeController.addMediaItems(currentIndex + 1, related.map { it.toMediaItem() })
-                    val oldTail = currentIndex + 1 + related.size
-                    if (oldTail < activeController.mediaItemCount) {
-                        activeController.removeMediaItems(oldTail, activeController.mediaItemCount)
-                    }
-                    if (currentIndex > 0) activeController.removeMediaItems(0, currentIndex)
-                    activeRadioSeed = song.videoId to song.title
-                } else {
-                    activeRadioSeed = null
-                    activeController.playSongs(listOf(seed) + related, 0)
-                }
-                // Make this station — never the queue from before it — what a
-                // fresh process restores, even if it is killed immediately.
-                activeController.commitRadioQueue()
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.radio_started, song.title),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
-    }
-    /**
      * A Top Picks card: opens the release, or starts the station behind it.
      *
      * A station is YouTube Music's own queue for it — the Supermix, the
      * artist's Mix, a mood playlist's radio — fetched only now, on the tap,
      * and loaded before the player is touched so a failed request leaves the
-     * current queue playing. It then replaces the queue the way [startRadio]
-     * does, and AutoPlay carries it on past its last track.
+     * current queue playing. It then replaces the queue in one operation, and AutoPlay carries it on past its last track.
      */
     val openTopPick: (TopPick, String) -> Unit = { pick, label ->
         val browseId = pick.browseId
@@ -2550,7 +2464,7 @@ private fun BitChordApp(
             onRequestVideo = { togglePicture(song) },
             manualVideo = picture.activeFor(song.videoId),
             videoMissing = picture.trackId == song.videoId && picture.missing,
-            videoResolving = picture.trackId == song.videoId && picture.resolving,
+            videoResolving = videoEnabled && (picture.trackId != song.videoId || picture.resolving),
             yumaGlow = glow,
             yumaCodec = codec,
             yumaImmersive = immersive,
@@ -3537,10 +3451,7 @@ private fun BitChordApp(
                                             )
                                         }
                                     },
-                                    onItemLongPress = { item ->
-                                        onShelfLongPress(item)
-                                        menuFromHome = true
-                                    },
+                                    onItemLongPress = onShelfLongPress,
                                     onRetry = {
                                         selectedHomeChip?.let(viewModel::selectHomeChip) ?: viewModel.loadHome()
                                     },
@@ -3566,7 +3477,7 @@ private fun BitChordApp(
                                     onMoodClick = playMood.takeUnless { hideHomeMoods },
                                     onMoodsShowAll = { navigator.push(AppRoute.Moods) },
                                     // Nothing on Home is seen while the greeting covers it.
-                                    artworkMotion = artworkMotion,
+                                    artworkMotion = artworkMotion && !reducePlayerMotion,
                                     homeLayout = homeLayout,
                                     onTopPickLongPress = { pick ->
                                         pick.browseId?.let { browseId ->
@@ -3761,20 +3672,12 @@ private fun BitChordApp(
                                     // The settings page's own two-state selector, so the
                                     // app has one look for "pick one of these".
                                     sourceSwitcher = {
-                            if (glassActive) FreedomSearchSources(
+                            FreedomSearchSources(
                                 labels = listOf(stringResource(R.string.search_source_youtube),
                                     stringResource(R.string.library), stringResource(R.string.search_source_addons)),
                                 selected = searchSource.ordinal,
                                 choose = { onSearchSourceChange(SearchSource.entries[it]) },
-                            ) else SegmentedControl(
-                                            options = listOf(
-                                                stringResource(R.string.search_source_youtube),
-                                                stringResource(R.string.library),
-                                                stringResource(R.string.search_source_addons),
-                                            ),
-                                            selectedIndex = searchSource.ordinal,
-                                            onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },
-                                        )
+                            )
                                     },
                                     searchingLibrary = searchSource == SearchSource.LIBRARY,
                                     libraryResults = libraryResults,
@@ -4456,9 +4359,9 @@ private fun BitChordApp(
                 val art = song.thumbnailUrl.takeUnless { type == BrowseType.ARTIST }
                 viewModel.openDetail(id, title, sub, art, type)
             }
-        val menuIsAudioVersion = !picture.activeFor(song.videoId)
+        val menuIsAudioVersion = !videoEnabled
         val onToggleVersion: (() -> Unit)? = if (
-            controller?.currentMediaItem?.mediaId == song.videoId && !picture.resolving
+            controller?.currentMediaItem?.mediaId == song.videoId
         ) {
             {
                 songActions = null
@@ -4503,7 +4406,6 @@ private fun BitChordApp(
                 likeStatus = likeStatusOf(song),
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
-                onStartRadio = if (menuFromHome && !menuFromPlayer) null else ({ startRadio(song); songActions = null }),
                 // Stays open: the row it replaces itself with is the
                 // progress, and closing the sheet would hide the only
                 // answer to "did that work?".
@@ -4678,7 +4580,6 @@ private fun BitChordApp(
                 upgradeQualityInProgress = fromPlayer && song.videoId in qualityUpgradesInFlight,
                 onToggleAudioVersion = onToggleVersion,
                 isAudioVersion = menuIsAudioVersion,
-            audioVersionMissing = picture.trackId == song.videoId && picture.missing,
                 // Hidden outright when there's no real YouTube id behind
                 // this row to build a link from — SongActionsMenu already
                 // drops it for a local file via `isOffline`, this catches

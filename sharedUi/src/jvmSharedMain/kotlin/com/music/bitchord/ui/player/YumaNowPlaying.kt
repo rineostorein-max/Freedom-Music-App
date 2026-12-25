@@ -215,17 +215,17 @@ internal fun YumaToolbar(song: Song, panel: Boolean, lyrics: Boolean, glass: Boo
 @Composable
 internal fun YumaVideoAction(video: Boolean, missing: Boolean, loading: Boolean, request: () -> Unit) {
     val label = when {
-        missing -> "No video"
-        video -> "Cancel video"
-        else -> "Video"
+        missing -> "No Video ×"
+        video -> "Cancel Video"
+        else -> "Video On"
     }
     Box(Modifier.widthIn(min = if (video) 98.dp else 66.dp, max = 116.dp)
         .heightIn(min = 44.dp).clip(CircleShape)
-        .clickable(enabled = !missing && !loading, role = androidx.compose.ui.semantics.Role.Button, onClick = request)
+        .clickable(enabled = video || missing || !loading, role = androidx.compose.ui.semantics.Role.Button, onClick = request)
         .padding(vertical = 4.dp).background(if (missing) Color(0xCC373737) else Color.Black.copy(alpha = 0.32f), CircleShape)
         .glassRim(CircleShape).padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center) {
-        if (loading && !missing) CircularProgressIndicator(modifier = Modifier.size(18.dp),
+        if (loading && !missing && !video) CircularProgressIndicator(modifier = Modifier.size(18.dp),
             color = Color.White, strokeWidth = 2.dp)
         else Text(label, color = if (missing) Color(0xFFB5B5B5) else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

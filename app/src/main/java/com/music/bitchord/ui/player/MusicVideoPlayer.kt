@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.playback.toSong
 import android.content.Context
 import android.view.TextureView
 import android.view.ViewGroup
@@ -129,7 +130,7 @@ object MusicVideoEngine {
     /** Resolved streams by video: the stream, the height it was asked at, and when. */
     private val streams = LinkedHashMap<String, Triple<InnerTubeXResolver.VideoStream, Int, Long>>()
 
-    /** Only a manual selection can populate pictureId. The audio queue never changes. */
+    /** Picture selection belongs to one track, video mode spans tracks. The audio queue never changes. */
     data class Picture(
         val trackId: String? = null,
         val pictureId: String? = null,
@@ -156,13 +157,28 @@ object MusicVideoEngine {
         val audio = controller ?: return
         val id = song.videoId
         if (audio.currentMediaItem?.mediaId != id) return
-        val state = selection.value
-        if (state.activeFor(id)) {
-            clearSelection()
+        videoMode.value = !videoMode.value
+        prefs?.edit()?.putBoolean("video_enabled", videoMode.value)?.apply()
+        clearSelection()
+        if (videoMode.value) selectPicture(song, audio)
+    }
+
+    private val videoMode = MutableStateFlow(false)
+    val enabled = videoMode.asStateFlow()
+
+    private fun followAudio() {
+        val audio = controller ?: return
+        if (!videoMode.value || !audio.isPlaying) return
+        val item = audio.currentMediaItem ?: return
+        if (selection.value.trackId != item.mediaId) selectPicture(item.toSong(), audio)
+    }
+
+    private fun selectPicture(song: Song, audio: Player) {
+        val id = song.videoId
+        if (id.startsWith("file:") || id.startsWith("content:")) {
+            selection.value = Picture(id, missing = true)
             return
         }
-        if (state.trackId == id && (state.missing || state.resolving)) return
-        clearSelection()
         val pending = Picture(trackId = id)
         selection.value = pending
         lookup = scope.launch {
@@ -248,9 +264,11 @@ object MusicVideoEngine {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // Includes Next, Previous and automatic transitions, even for equal IDs.
             clearSelection()
+            followAudio()
         }
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _playing.value = isPlaying
+            if (isPlaying) followAudio()
             sync()
         }
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = sync()
@@ -317,13 +335,22 @@ object MusicVideoEngine {
     }
 
     /** The app's MediaController, whose position the picture follows. Main thread. */
-    fun attach(controller: Player?) {
+    fun attach(controller: Player?, app: Context? = null) {
+        if (prefs == null && app != null) {
+            prefs = app.getSharedPreferences("music_video", Context.MODE_PRIVATE).also { stored ->
+                videoMode.value = stored.getBoolean("video_enabled", false)
+                val held = stored.getInt(KEY_QUALITY, 0).takeIf { it > 0 }
+                _quality.value = _quality.value.copy(held = held)
+            }
+        }
+
         if (this.controller === controller) return
         this.controller?.removeListener(controllerListener)
         clearSelection()
         this.controller = controller
         controller?.addListener(controllerListener)
         _playing.value = controller?.isPlaying == true
+        followAudio()
         refresh()
     }
 
@@ -337,12 +364,6 @@ object MusicVideoEngine {
         surfaces.removeAll { it.view === view }
         surfaces += Surface(view, priority)
         val app = view.context.applicationContext
-        if (prefs == null) {
-            prefs = app.getSharedPreferences("music_video", Context.MODE_PRIVATE).also { stored ->
-                val held = stored.getInt(KEY_QUALITY, 0).takeIf { it > 0 }
-                _quality.value = _quality.value.copy(held = held)
-            }
-        }
         val exo = ensurePlayer(app)
         if (top() === view) {
             _frameOn.value = null

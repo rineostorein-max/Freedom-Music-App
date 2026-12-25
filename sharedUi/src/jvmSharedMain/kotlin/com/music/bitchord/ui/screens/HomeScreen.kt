@@ -67,6 +67,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -1401,6 +1404,18 @@ private fun FeaturePager(
     open: (ShelfItem, String) -> Unit, hold: ((ShelfItem) -> Unit)?,
 ) {
     val pager = rememberPagerState { tracks.size }
+    val motion = LocalArtworkMotion.current
+    val dragging by pager.interactionSource.collectIsDraggedAsState()
+    val pressed by pager.interactionSource.collectIsPressedAsState()
+    LaunchedEffect(motion, dragging, pressed, tracks.size, pager.settledPage) {
+        if (motion && !dragging && !pressed && tracks.size > 1) {
+            kotlinx.coroutines.delay(5000L)
+            if (!pager.isScrollInProgress) pager.animateScrollToPage(
+                (pager.currentPage + 1) % tracks.size,
+                animationSpec = androidx.compose.animation.core.tween(550),
+            )
+        }
+    }
     val shape = RoundedCornerShape(28.dp)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -1409,7 +1424,18 @@ private fun FeaturePager(
                 pageSpacing = 8.dp, modifier = Modifier.fillMaxWidth().height(cardHeight)) { index ->
                 val track = tracks.getOrNull(index) ?: return@HorizontalPager
                 val active = matches(track) && playing
-                Box(Modifier.fillMaxSize().clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+                // Mask the outer edge of each side card, leaving the inner gap fixed.
+                val mask = if (!motion) Modifier else Modifier.layout { measurable, bounds ->
+                    val offset = (index - pager.currentPage - pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
+                    val distance = kotlin.math.abs(offset)
+                    val crop = (bounds.maxWidth * 0.38f * distance * distance).toInt()
+                    val width = bounds.maxWidth - crop
+                    val child = measurable.measure(bounds.copy(minWidth = width, maxWidth = width))
+                    layout(bounds.maxWidth, child.height) {
+                        child.placeRelative(if (offset < 0) crop else 0, 0)
+                    }
+                }
+                Box(Modifier.fillMaxSize().then(mask).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(1.dp, Color.White.copy(alpha = 0.17f), shape)
                     .longPressMenuClickable(onClick = { open(track, "Featured") },
                         onLongClick = hold?.let { action -> { action(track) } })) {
@@ -1443,7 +1469,9 @@ private fun FeaturePager(
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             repeat(tracks.size) { i ->
                 val active = i == pager.currentPage
-                Box(Modifier.height(5.dp).width(if (active) 18.dp else 5.dp)
+                val distance = kotlin.math.abs(i - pager.currentPage - pager.currentPageOffsetFraction)
+                val progress = if (motion) (1f - distance).coerceIn(0f, 1f) else if (active) 1f else 0f
+                Box(Modifier.height(5.dp).width((5f + 13f * progress).dp)
                     .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape))
             }
         }

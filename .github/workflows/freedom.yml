@@ -1,7 +1,7 @@
 name: Freedom Music Android
 on:
   push:
-    branches: [release-v1.2.0]
+    branches: [release-v1.2.1]
 permissions:
   contents: read
 jobs:
@@ -17,29 +17,29 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Assemble and verify Freedom Music 1.2.0
+      - name: Assemble and verify Freedom Music 1.2.1
         run: |
           set -eo pipefail
           bash gradlew :app:assembleProdDebug --max-workers=3 --continue
           find app/build/outputs/apk -name '*.apk'
-          cp "$(find app/build/outputs/apk -iname '*arm64*.apk' | head -1)" Freedom-Music-v1.2.0.apk
+          cp "$(find app/build/outputs/apk -iname '*arm64*.apk' | head -1)" Freedom-Music-v1.2.1.apk
           sdk=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$sdk/apksigner" verify --verbose --print-certs Freedom-Music-v1.2.0.apk
-          "$sdk/aapt" dump badging Freedom-Music-v1.2.0.apk | grep -E '^package:|^application-label:|^native-code:'
-          "$sdk/aapt" dump badging Freedom-Music-v1.2.0.apk | grep -E "^package: name='in.freedom.music.bitchord' versionCode='69' versionName='1.2.0'"
-          sha256sum Freedom-Music-v1.2.0.apk
-          curl -fsSL --retry 2 https://github.com/rineostorein-max/Freedom-Music-App/releases/download/v1.0.21-debug/Freedom-Music-v1.0.21.apk -o "$RUNNER_TEMP/previous.apk"
-          for file in "$RUNNER_TEMP/previous.apk" Freedom-Music-v1.2.0.apk; do
+          "$sdk/apksigner" verify --verbose --print-certs Freedom-Music-v1.2.1.apk
+          "$sdk/aapt" dump badging Freedom-Music-v1.2.1.apk | grep -E '^package:|^application-label:|^native-code:'
+          "$sdk/aapt" dump badging Freedom-Music-v1.2.1.apk | grep -E "^package: name='in.freedom.music.bitchord' versionCode='70' versionName='1.2.1'"
+          sha256sum Freedom-Music-v1.2.1.apk
+          curl -fsSL --retry 2 https://github.com/rineostorein-max/Freedom-Music-App/releases/download/v1.2.0-debug/Freedom-Music-v1.2.0.apk -o "$RUNNER_TEMP/previous.apk"
+          for file in "$RUNNER_TEMP/previous.apk" Freedom-Music-v1.2.1.apk; do
             "$sdk/apksigner" verify --print-certs "$file" | grep 'certificate SHA-256 digest'
           done
       - uses: actions/upload-artifact@v4
         with:
           name: Freedom-Music-v1
-          path: Freedom-Music-v1.2.0.apk
+          path: Freedom-Music-v1.2.1.apk
           if-no-files-found: error
   publish:
     needs: android
-    if: github.ref == 'refs/heads/release-v1.2.0' && github.repository == 'rineostorein-max/Freedom-Music-App'
+    if: github.ref == 'refs/heads/release-v1.2.1' && github.repository == 'rineostorein-max/Freedom-Music-App'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,6 +53,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/release-v1.2.0" --jq .object.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/release-v1.2.1" --jq .object.sha)" = "$GITHUB_SHA"
           gh api -X PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --silent
-          gh release create v1.2.0-debug Freedom-Music-v1.2.0.apk --target "$GITHUB_SHA" --prerelease --title "Freedom Music v1.2.0 (Android debug preview)" --notes "ARM64 preview. Removed unused settings, enabled square video thumbnails by default, moved Like, Download and Add to Playlist into player shortcuts and simplified lyrics sharing. Back up local data before uninstalling a differently signed build."
+          gh release create v1.2.1-debug Freedom-Music-v1.2.1.apk --target "$GITHUB_SHA" --prerelease --title "Freedom Music v1.2.1 (Android debug preview)" --notes "ARM64 preview. Video follows new tracks until cancelled. Removed Start Radio from song menus, added draggable search tabs and animated Home carousel. Back up local data before uninstalling a differently signed build."

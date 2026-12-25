@@ -1065,9 +1065,8 @@ fun NowPlayingScreen(
     val videoMode = manualVideo ?: showsMusicVideo(song)
     val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
     val creditVideoAction: @Composable () -> Unit = {
-        if (onRequestVideo != null && !song.videoId.startsWith("file:") &&
-            !song.videoId.startsWith("content:")) {
-            YumaVideoAction(video = videoMode, missing = videoMissing,
+        if (onRequestVideo != null) {
+            YumaVideoAction(video = videoMode || videoResolving, missing = videoMissing,
                 loading = videoResolving || audioVersionSwitching || versionAligning || mixing, request = onRequestVideo)
         }
     }
@@ -1076,7 +1075,7 @@ fun NowPlayingScreen(
     val squareVideo = videoMode && VideoThumbnails.square
     val fullCanvasWindow = playerFillsWindow(windowWidth)
     val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
-    val sessionCanvas = rememberCanvasArtwork(song)?.takeUnless { videoMode }
+    val sessionCanvas = rememberCanvasArtwork(song)?.takeUnless { videoMode || videoMissing }
         ?.nowPlayingRendition(fullCanvasWindow)
     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
         coverOccurrence(song, queue, queueIndex)
@@ -1097,7 +1096,7 @@ fun NowPlayingScreen(
     val artworkGate = autoMixArtworkGate()
     val canvasPair = rememberAutoMixCanvasPair(coverEntry, queue, isPlaying, sideways, fullCanvasWindow, fullBleedArt, artworkGate)
     val pair = canvasPair.visual?.takeIf { artworkGate.allows(it.generation) && it.contains(coverEntry) }
-    val promotedCanvas = canvasPair.promoted?.takeIf { it.incoming == coverEntry && !videoMode }
+    val promotedCanvas = canvasPair.promoted?.takeIf { it.incoming == coverEntry && !videoMode && !videoMissing }
     // An outgoing Spotify Canvas fades back to its cover as the mix starts, well
     // before the reveal; the reveal then runs cover to cover. See [AutoMixCanvasPair.beginMix].
     val retiringCanvas = pair?.retiringClip?.takeIf { pair.started }
@@ -1612,7 +1611,7 @@ fun NowPlayingScreen(
     // still-art full-bleed preference. Other providers and static artwork keep
     // answering to that preference exactly as before.
     // A music video sits in the card's place at its own 16:9, never full bleed.
-    val heroMode = !videoMode && (
+    val heroMode = !videoMode && !videoMissing && (
         spotifyCanvasOnPhone ||
             (fullBleedArt && playerFillsWindow(windowWidth))
         )

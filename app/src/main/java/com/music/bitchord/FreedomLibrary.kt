@@ -1,5 +1,12 @@
 package com.music.bitchord
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.music.bitchord.ui.components.floatingtabbar.*
 import com.music.bitchord.ui.components.freedomLens
 import com.music.bitchord.ui.components.LocalAppBackdrop
 import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
@@ -707,21 +714,56 @@ internal fun FreedomSearchSources(labels: List<String>, selected: Int, choose: (
     val shape = RoundedCornerShape(50)
     val backdrop = rememberLayerBackdrop()
     val reduced by com.music.bitchord.data.settings.AppSettings.reduceAnimation.collectAsState()
-    val target = selected.toFloat()
-    val position = animateFloatAsState(target, animationSpec = if (reduced) tween(0)
-        else spring(dampingRatio = 0.88f, stiffness = 345f), label = "Source lens")
-    Box(Modifier.fillMaxWidth().height(46.dp).clip(shape)) {
-        // The source selector is inside the page capture. Use its own layer to avoid recursion.
-        Box(Modifier.matchParentSize().layerBackdrop(backdrop)
+    val reduceBlur by com.music.bitchord.data.settings.AppSettings.reduceDynamicBlur.collectAsState()
+    val glass = LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceBlur
+    val barGlass = rememberLayerBackdrop()
+    val tabRow = rememberLayerBackdrop()
+    val scope = rememberCoroutineScope()
+    val pill = remember { GlassPillMotion(scope, selected) }
+    pill.reduceMotion = reduced
+    LaunchedEffect(selected) { pill.animateTo(selected) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val currentChoice by rememberUpdatedState(choose)
+    val currentIndex by rememberUpdatedState(selected)
+    val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    Box(Modifier.fillMaxWidth().height(46.dp)) {
+        // Separate captures keep the moving lens out of its own input.
+        Box(Modifier.matchParentSize().clip(shape).layerBackdrop(backdrop)
             .background(MaterialTheme.colorScheme.background))
         CompositionLocalProvider(LocalAppBackdrop provides backdrop) {
-            BoxWithConstraints(Modifier.fillMaxSize().freedomLens(shape, neutral = true).padding(4.dp)) {
-                val step = maxWidth / labels.size
-                Box(Modifier.width(step).fillMaxHeight()
-                    .offset { androidx.compose.ui.unit.IntOffset((step.toPx() * position.value).toInt(), 0) }
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f), shape)
-                    .border(0.7.dp, Color.White.copy(alpha = 0.30f), shape))
-                Row(Modifier.fillMaxSize()) {
+            Box(Modifier.matchParentSize().layerBackdrop(barGlass).freedomLens(shape, neutral = true))
+            BoxWithConstraints(Modifier.fillMaxSize().padding(4.dp)) {
+                val step = constraints.maxWidth.toFloat() / labels.size
+                val height = constraints.maxHeight.toFloat()
+                pill.stepDp = maxWidth.value / labels.size
+                val rest = Size(step, height)
+                val lifted = Size(step * 1.09f, height * 1.28f)
+                val lens = Modifier.matchParentSize().pillPlacement(
+                    center = {
+                        val position = if (rtl) labels.lastIndex - pill.position else pill.position
+                        Offset(step * (position + 0.5f), height / 2f)
+                    },
+                    size = { pill.liveSize(rest, lifted) },
+                )
+                if (!glass || pill.isFlat) FlatSelectionPill(tint, lens)
+                Row(Modifier.fillMaxSize().layerBackdrop(tabRow).pointerInput(labels.size, rtl, step) {
+                    var target = currentIndex
+                    fun move(x: Float) {
+                        val pos = (x / step.coerceAtLeast(1f) - 0.5f).coerceIn(0f, labels.lastIndex.toFloat())
+                        val logical = if (rtl) labels.lastIndex - pos else pos
+                        target = (logical + 0.5f).toInt()
+                        pill.dragTo(logical)
+                    }
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { pill.startDrag(); move(it.x) },
+                        onDrag = { change, _ -> change.consume(); move(change.position.x) },
+                        onDragCancel = { pill.release(currentIndex) },
+                        onDragEnd = {
+                            pill.release(target)
+                            if (target != currentIndex) currentChoice(target)
+                        },
+                    )
+                }) {
                     labels.forEachIndexed { i, label ->
                         Box(Modifier.weight(1f).fillMaxHeight().clip(shape)
                             .selectable(selected == i, role = Role.Tab) { choose(i) },
@@ -732,6 +774,7 @@ internal fun FreedomSearchSources(labels: List<String>, selected: Int, choose: (
                         }
                     }
                 }
+                if (glass && !pill.isFlat) GlassSelectionPill(pill, tint, barGlass, tabRow, lens)
             }
         }
     }
